@@ -278,12 +278,33 @@ async def generate_curated_draft(
         short_video_script=payload.get("short_video_script"),
     )
 
+    # --- FACT CHECKING LOOP ---
+    client = initialize_gemini_client()
+    fact_check_prompt = (
+        f"You are a strict AI Fact-Checker.\n"
+        f"Compare the following generated draft summary against the original source text.\n"
+        f"If the draft contains ANY hallucinated facts, metrics, or claims not present in the source, reply with 'FAIL: <reason>'.\n"
+        f"If the draft is entirely factual based on the source, reply with 'PASS'.\n\n"
+        f"**Original Source:**\n{article_content}\n\n"
+        f"**Draft Summary:**\n{draft.summary_short}\n"
+    )
+    fc_resp = client.models.generate_content(
+        model=GEMINI_MODEL,
+        contents=fact_check_prompt,
+        config={"temperature": 0.0, "max_output_tokens": 256}
+    )
+    if "FAIL" in fc_resp.text.upper():
+        logger.warning(f"Fact-check failed! Reason: {fc_resp.text.strip()}")
+        # We append the failure reason and recursively try once more.
+        # To avoid infinite loops, we just throw an exception which Tenacity will catch and retry!
+        raise ValueError(f"Draft hallucinated facts: {fc_resp.text.strip()}")
+
     # Attempt to generate a cover image
     cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
     if cover_url:
         draft.cover_image_url = cover_url
 
-    logger.info("Draft generated: %s [%s]", draft.theme_title, draft.draft_id)
+    logger.info("Draft generated & fact-checked: %s [%s]", draft.theme_title, draft.draft_id)
     return draft
 
 

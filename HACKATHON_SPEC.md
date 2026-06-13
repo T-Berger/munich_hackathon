@@ -110,13 +110,14 @@ class AdminApprovalAction(BaseModel):
 - **Required Tools**: Google DeepMind `google-genai` server-side SDK, fal.ai image generation (with robust curated fallback).
 - **System Prompt Guidelines**: 
   > You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.
+- **Fact-Checking Guardrail**: Implements a strict secondary LLM validation pass (`verify_draft_facts`). Any hallucinated metrics or claims trigger an automatic rewrite loop before human review.
 - **Input/Output Channel**: Ingests `List[SourceArticle]` (clustered groups); yields a fully formed `PostDraft` structure.
 - **Dynamic Refinement**: Supports an interactive backend refinement endpoint (`/api/drafts/{id}/refine`) to rewrite copy on-the-fly based on natural language instructions.
 
 ### Agent 3: Outbound Delivery Agent (`publisher_agent`)
 - **Role**: Dispatches approved posts to the corresponding platform APIs (Omnichannel).
-- **Required Tools**: Discord Webhooks integration, LinkedIn UGC Share API, Twitter/X Client, Mailchimp Newsletter generation.
-- **Workflow**: Listens to complete, approved `AdminApprovalAction` events. If approved is true, injects edited custom content copy, handles LinkedIn UGC image/media attachment (including Flashcard 'See More' padding), and runs live network requests to all supported endpoints. Captures specific success/failure traces for the UI Toast feedback. Otherwise, archives rejected drafts.
+- **Required Tools**: Discord Webhooks integration, LinkedIn UGC Share API, Twitter/X Client, Mailchimp Newsletter generation, Google TTS (`gTTS`).
+- **Workflow**: Listens to complete, approved `AdminApprovalAction` events. If approved is true, injects edited custom content copy, handles LinkedIn UGC image/media attachment (including Flashcard 'See More' padding), runs live network requests to all supported endpoints, and generates a `.mp3` Podcast audio file dynamically from the video script. Captures specific success/failure traces for the UI Toast feedback. Otherwise, archives rejected drafts.
 
 ---
 

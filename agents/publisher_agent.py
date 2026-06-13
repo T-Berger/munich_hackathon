@@ -331,6 +331,37 @@ async def publish_to_twitter(draft: PostDraft) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# TTS Podcast Generator (Mocked/Local)
+# ---------------------------------------------------------------------------
+
+async def publish_to_podcast(draft: PostDraft) -> Dict[str, Any]:
+    """Generate an audio podcast of the short video script using gTTS."""
+    if not draft.short_video_script:
+        return {"success": False, "error": "No short video script available for podcast."}
+    
+    try:
+        from gtts import gTTS
+        import os
+        
+        # Build the script string
+        script_text = f"Welcome to the Munich NLP audio digest. Today's theme is: {draft.theme_title}. "
+        script_text += " ".join(draft.short_video_script)
+        
+        # We save this to a local podcasts directory so the Admin Dashboard can mount/serve it
+        os.makedirs("podcasts", exist_ok=True)
+        filename = f"podcasts/podcast_{draft.draft_id}.mp3"
+        
+        tts = gTTS(text=script_text, lang='en', slow=False)
+        tts.save(filename)
+        
+        logger.info("Podcast audio generated successfully for draft %s", draft.draft_id)
+        return {"success": True, "file": filename}
+    except Exception as exc:
+        logger.error("Podcast generation failed: %s", exc)
+        return {"success": False, "error": str(exc)}
+
+
+# ---------------------------------------------------------------------------
 # Unified dispatch
 # ---------------------------------------------------------------------------
 
@@ -365,6 +396,9 @@ async def dispatch_approved_draft(draft: PostDraft) -> Dict[str, Any]:
 
     twitter_result = await publish_to_twitter(draft)
     results["channels"]["twitter"] = twitter_result
+
+    podcast_result = await publish_to_podcast(draft)
+    results["channels"]["podcast"] = podcast_result
 
     all_ok = all(ch.get("success") for ch in results["channels"].values())
     results["all_published"] = all_ok
