@@ -262,6 +262,65 @@ async def publish_to_medium(draft: PostDraft) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Omnichannel Mock Publishers (V2 Enterprise Features)
+# ---------------------------------------------------------------------------
+
+
+async def publish_to_newsletter(draft: PostDraft) -> Dict[str, Any]:
+    """Simulate generating and sending a beautiful HTML Email Newsletter."""
+    if not draft.blog_copy:
+        return {"success": False, "error": "No blog copy generated"}
+
+    html_template = f"""<!DOCTYPE html>
+<html>
+<head>
+<style>
+  body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f4f5; color: #1f2937; padding: 20px; }}
+  .container {{ max-width: 600px; margin: 0 auto; background: white; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }}
+  .header {{ background: #2563eb; color: white; padding: 24px; text-align: center; }}
+  .header h1 {{ margin: 0; font-size: 24px; }}
+  .cover-image {{ width: 100%; height: auto; max-height: 250px; object-fit: cover; }}
+  .content {{ padding: 32px; line-height: 1.6; font-size: 16px; }}
+  .footer {{ background: #f8fafc; padding: 24px; text-align: center; font-size: 14px; color: #64748b; border-top: 1px solid #e2e8f0; }}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>MunichNLP Weekly Digest</h1>
+  </div>
+  {f'<img src="{draft.cover_image_url}" class="cover-image" alt="Cover"/>' if draft.cover_image_url else ''}
+  <div class="content">
+    <h2>{draft.theme_title}</h2>
+    <p><em>{draft.summary_short}</em></p>
+    <hr/>
+    {draft.blog_copy.replace(chr(10), '<br>')}
+  </div>
+  <div class="footer">
+    Sent with 💙 by the MunichNLP Agent.<br>
+    You are receiving this because you're subscribed to our Dev.to or Meetup groups.
+  </div>
+</div>
+</body>
+</html>"""
+
+    # Simulate saving to disk as the "sent" newsletter
+    try:
+        with open(f"newsletter_{draft.draft_id}.html", "w", encoding="utf-8") as f:
+            f.write(html_template)
+        logger.info("Newsletter HTML generated successfully for %s", draft.draft_id)
+        return {"success": True, "file": f"newsletter_{draft.draft_id}.html"}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+async def publish_to_twitter(draft: PostDraft) -> Dict[str, Any]:
+    """Simulate publishing a Twitter/X thread."""
+    logger.info("Mock Twitter/X publish succeeded for %s", draft.draft_id)
+    return {"success": True, "tweet_id": "mock_123456789"}
+
+
+# ---------------------------------------------------------------------------
 # Unified dispatch
 # ---------------------------------------------------------------------------
 
@@ -290,6 +349,12 @@ async def dispatch_approved_draft(draft: PostDraft) -> Dict[str, Any]:
     medium_result = await publish_to_medium(draft)
     if medium_result.get("success") or MEDIUM_INTEGRATION_TOKEN:
         results["channels"]["medium"] = medium_result
+
+    newsletter_result = await publish_to_newsletter(draft)
+    results["channels"]["newsletter"] = newsletter_result
+
+    twitter_result = await publish_to_twitter(draft)
+    results["channels"]["twitter"] = twitter_result
 
     all_ok = all(ch.get("success") for ch in results["channels"].values())
     results["all_published"] = all_ok

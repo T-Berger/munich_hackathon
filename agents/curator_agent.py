@@ -22,6 +22,7 @@ from schemas.pydantic_models import (
     PostDraft,
     SourceArticle,
 )
+from tenacity import retry, wait_exponential, stop_after_attempt
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,7 @@ async def generate_cover_image(
 # ---------------------------------------------------------------------------
 
 
+@retry(wait=wait_exponential(min=2, max=15), stop=stop_after_attempt(3))
 async def generate_curated_draft(
     article_content: str,
     entities: Optional[ExtractedEntities] = None,

@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from xml.etree.ElementTree import ParseError as XMLParseError
 
 import httpx
+from tenacity import retry, wait_exponential, stop_after_attempt
 
 from schemas.pydantic_models import ContentOrigin, ExtractedEntities, SourceArticle
 
@@ -223,7 +224,7 @@ async def fetch_rss_feed(
 # Tavily context grounding
 # ---------------------------------------------------------------------------
 
-
+@retry(wait=wait_exponential(min=2, max=15), stop=stop_after_attempt(3))
 async def tavily_search(
     query: str, max_results: int = 3
 ) -> tuple[str, List[Dict[str, str]]]:
@@ -257,8 +258,8 @@ async def tavily_search(
             snippets.append(f"Source: {r.get('url')}\nContent: {content}")
             found_pages.append(
                 {
-                    "url": r.get("url", ""),
-                    "title": r.get("title", "Tavily Deep Context"),
+                    "url": r.get('url', ""),
+                    "title": r.get('title', "Tavily Deep Context"),
                     "content": content,
                 }
             )
@@ -269,13 +270,12 @@ async def tavily_search(
 
 
 # ---------------------------------------------------------------------------
-# Lightweight SLM relevance scoring (Pioneer / Fastino stub)
+# Fastino / Pioneer SLM gate
 # ---------------------------------------------------------------------------
 
-
+@retry(wait=wait_exponential(min=1, max=10), stop=stop_after_attempt(3))
 async def slm_classify_relevance(
-    title: str,
-    content: str,
+    title: str, content: str,
 ) -> tuple[float, ExtractedEntities]:
     """Tier-1 SLM gate – classifies relevance and extracts entities.
 
@@ -428,6 +428,11 @@ async def crawl_all_feeds(
     feeds = feeds or DEFAULT_FEEDS
     articles: List[SourceArticle] = []
 
+    # Semantic Deduplication: Fetch recent drafts to prevent spamming
+    from db.database import draft_store
+    recent_drafts = await draft_store.list_drafts()
+    recent_titles_and_tags = " ".join([d.theme_title + " " + " ".join(d.theme_tags) for d in recent_drafts[:20]]).lower()
+
     async with httpx.AsyncClient(
         headers={"User-Agent": "MunichNLP-Agent/0.1"},
         follow_redirects=True,
@@ -441,6 +446,15 @@ async def crawl_all_feeds(
 
             for entry in raw_entries:
                 if not entry.get("url"):
+                    continue
+
+                # --- Semantic Deduplication Guardrail ---------------------
+                # If the title or primary keywords are already well-covered in recent drafts, skip it
+                article_text = (entry.get("title", "") + " " + entry.get("content_raw", "")).lower()
+                # A very simple heuristic: if the title words are highly present in recent posts
+                words = set(w for w in entry.get("title", "").lower().split() if len(w) > 4)
+                if words and len(words.intersection(set(recent_titles_and_tags.split()))) > 3:
+                    logger.info("Dropped article due to Stateful Semantic Deduplication: %s", entry.get("title"))
                     continue
 
                 # --- SLM classification -----------------------------------
