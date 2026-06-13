@@ -112,6 +112,10 @@ class PostDraft(BaseModel):
         default=None,
         description="Optional AI trivia answer for interactive flashcard posts"
     )
+    short_video_script: Optional[List[str]] = Field(
+        default=None,
+        description="Optional 4-line script for a Short-Form Video (TikTok/Reels)"
+    )
 
 
 class AdminApprovalAction(BaseModel):

@@ -642,6 +642,94 @@ async def admin_dashboard() -> str:
             line-height: 1.4;
         }
 
+        /* ── TikTok / Shorts Video Player UI ────────────────────────── */
+        .video-studio-container {
+            margin: 1.5rem 0;
+            display: flex;
+            justify-content: center;
+        }
+        .smartphone-frame {
+            position: relative;
+            width: 280px;
+            height: 500px;
+            border-radius: 36px;
+            border: 12px solid #111;
+            background: #000;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .smartphone-notch {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 20px;
+            background: #111;
+            border-bottom-left-radius: 12px;
+            border-bottom-right-radius: 12px;
+            z-index: 10;
+        }
+        .video-bg {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-size: cover;
+            background-position: center;
+            animation: kenburns 15s infinite alternate ease-in-out;
+            opacity: 0.6;
+        }
+        @keyframes kenburns {
+            0% { transform: scale(1) translate(0, 0); }
+            100% { transform: scale(1.15) translate(-2%, 2%); }
+        }
+        .video-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.7) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            padding: 1.5rem;
+            color: white;
+            z-index: 5;
+        }
+        .video-ui-side {
+            position: absolute;
+            right: 12px;
+            bottom: 80px;
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+            align-items: center;
+        }
+        .video-icon {
+            font-size: 1.5rem;
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+        }
+        .video-text-container {
+            margin-bottom: 20px;
+            padding-right: 40px; /* space for icons */
+        }
+        .video-script-line {
+            font-size: 1.05rem;
+            font-weight: 700;
+            line-height: 1.3;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            margin-bottom: 0.5rem;
+            opacity: 0;
+            animation: textFadeSeq 12s infinite;
+        }
+        .video-script-line:nth-child(1) { animation-delay: 0s; }
+        .video-script-line:nth-child(2) { animation-delay: 3s; }
+        .video-script-line:nth-child(3) { animation-delay: 6s; }
+        .video-script-line:nth-child(4) { animation-delay: 9s; }
+
+        @keyframes textFadeSeq {
+            0%, 25% { opacity: 0; transform: translateY(10px); }
+            5%, 20% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; }
+        }
+
         /* ── Toast ──────────────────────────────────────── */
         .toast-container {
             position: fixed;
@@ -875,6 +963,27 @@ function renderDrafts(drafts) {
 
             <div class="draft-summary">${esc(d.summary_short)}</div>
             
+            ${d.short_video_script && d.short_video_script.length > 0 ? `
+            <div class="video-studio-container">
+                <div class="smartphone-frame">
+                    <div class="smartphone-notch"></div>
+                    <div class="video-bg" style="background-image: url('${esc(d.cover_image_url || 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&w=800&q=80')}');"></div>
+                    <div class="video-overlay">
+                        <div class="video-text-container">
+                            ${d.short_video_script.map(line => `
+                                <div class="video-script-line">${esc(line)}</div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div class="video-ui-side">
+                        <div class="video-icon">❤️</div>
+                        <div class="video-icon">💬</div>
+                        <div class="video-icon">↗️</div>
+                    </div>
+                </div>
+            </div>
+            ` : ''}
+
             ${d.flashcard_question && d.flashcard_answer ? `
             <div class="flashcard-container">
                 <div class="flashcard">

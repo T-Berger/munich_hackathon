@@ -73,7 +73,8 @@ Return a single JSON object with exactly these keys:
   "social_appeal_score": 0.85,
   "appeal_feedback": "A sentence explaining the score and any small optimization tips",
   "flashcard_question": "Optional trivia question if Flashcard track is selected",
-  "flashcard_answer": "Optional trivia answer if Flashcard track is selected"
+  "flashcard_answer": "Optional trivia answer if Flashcard track is selected",
+  "short_video_script": ["Hook line", "Context line", "Value line", "Call to action line"]
 }
 
 Only return valid JSON. No markdown fences, no commentary outside the JSON.
@@ -274,6 +275,7 @@ async def generate_curated_draft(
         appeal_feedback=payload.get("appeal_feedback"),
         flashcard_question=payload.get("flashcard_question"),
         flashcard_answer=payload.get("flashcard_answer"),
+        short_video_script=payload.get("short_video_script"),
     )
 
     # Attempt to generate a cover image
