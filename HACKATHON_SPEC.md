@@ -80,6 +80,9 @@ class PostDraft(BaseModel):
     linkedin_copy: str = Field(..., description="CONCISE LinkedIn nutshell post copy")
     blog_copy: Optional[str] = Field(default=None, description="Detailed, structured blog post/article copy")
     theme_tags: List[str] = []
+    flashcard_question: Optional[str] = None
+    flashcard_answer: Optional[str] = None
+    short_video_script: Optional[List[str]] = None
 
 class AdminApprovalAction(BaseModel):
     draft_id: uuid.UUID
@@ -111,9 +114,9 @@ class AdminApprovalAction(BaseModel):
 - **Dynamic Refinement**: Supports an interactive backend refinement endpoint (`/api/drafts/{id}/refine`) to rewrite copy on-the-fly based on natural language instructions.
 
 ### Agent 3: Outbound Delivery Agent (`publisher_agent`)
-- **Role**: Dispatches approved posts to the corresponding platform APIs.
-- **Required Tools**: Discord Webhooks integration, LinkedIn UGC Share API.
-- **Workflow**: Listens to complete, approved `AdminApprovalAction` events. If approved is true, injects edited custom content copy, handles LinkedIn UGC image/media attachment, and runs live network requests. Otherwise, archives rejected drafts.
+- **Role**: Dispatches approved posts to the corresponding platform APIs (Omnichannel).
+- **Required Tools**: Discord Webhooks integration, LinkedIn UGC Share API, Twitter/X Client, Mailchimp Newsletter generation.
+- **Workflow**: Listens to complete, approved `AdminApprovalAction` events. If approved is true, injects edited custom content copy, handles LinkedIn UGC image/media attachment (including Flashcard 'See More' padding), and runs live network requests to all supported endpoints. Captures specific success/failure traces for the UI Toast feedback. Otherwise, archives rejected drafts.
 
 ---
 
