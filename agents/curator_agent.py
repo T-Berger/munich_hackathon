@@ -71,7 +71,9 @@ Return a single JSON object with exactly these keys:
   "blog_copy": "Detailed, structured blog post/article copy",
   "theme_tags": ["tag1", "tag2"],
   "social_appeal_score": 0.85,
-  "appeal_feedback": "A sentence explaining the score and any small optimization tips"
+  "appeal_feedback": "A sentence explaining the score and any small optimization tips",
+  "flashcard_question": "Optional trivia question if Flashcard track is selected",
+  "flashcard_answer": "Optional trivia answer if Flashcard track is selected"
 }
 
 Only return valid JSON. No markdown fences, no commentary outside the JSON.
@@ -184,7 +186,8 @@ async def generate_curated_draft(
     TRACKS = [
         "News Digest (standard round-up of all provided topics)",
         "Deep Dive (focus 80% of the text on the most technical or complex article, ignoring minor ones)",
-        "Tool Spotlight (focus heavily on any GitHub repos or practical tools mentioned, explaining how to use them)"
+        "Tool Spotlight (focus heavily on any GitHub repos or practical tools mentioned, explaining how to use them)",
+        "Interactive Flashcard (extract a fascinating technical fact from the articles and formulate it as an engaging trivia question and answer for social media)"
     ]
     VIBES = [
         "Academic & Scholarly (professional, precise, analytical)",
@@ -269,6 +272,8 @@ async def generate_curated_draft(
         theme_tags=payload.get("theme_tags", []),
         social_appeal_score=payload.get("social_appeal_score", 0.0),
         appeal_feedback=payload.get("appeal_feedback"),
+        flashcard_question=payload.get("flashcard_question"),
+        flashcard_answer=payload.get("flashcard_answer"),
     )
 
     # Attempt to generate a cover image

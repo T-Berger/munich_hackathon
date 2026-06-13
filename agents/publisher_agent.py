@@ -43,9 +43,13 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
         logger.warning("DISCORD_WEBHOOK_URL not set – skipping Discord publish.")
         return {"success": False, "error": "Webhook URL not configured"}
 
+    description = draft.discord_copy
+    if draft.flashcard_question and draft.flashcard_answer:
+        description += f"\n\n🧠 **AI Flashcard**\n**Q:** {draft.flashcard_question}\n**A:** ||{draft.flashcard_answer}||"
+
     embed: Dict[str, Any] = {
         "title": f"📰 {draft.theme_title}",
-        "description": draft.discord_copy,
+        "description": description,
         "color": 0x5865F2,  # Discord blurple
         "fields": [
             {

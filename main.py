@@ -584,6 +584,64 @@ async def admin_dashboard() -> str:
         }
         .btn-reject:hover { background: rgba(248,113,113,0.2); }
 
+        /* ── Flashcard Flip UI ──────────────────────────────────────── */
+        .flashcard-container {
+            perspective: 1000px;
+            margin: 1rem 0;
+            width: 100%;
+        }
+        .flashcard {
+            position: relative;
+            width: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            cursor: pointer;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+        .flashcard-container:hover .flashcard {
+            transform: rotateY(180deg);
+        }
+        .flashcard-face {
+            width: 100%;
+            backface-visibility: hidden;
+            padding: 1.5rem;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            min-height: 120px;
+        }
+        .flashcard-front {
+            background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .flashcard-back {
+            background: var(--surface2);
+            color: var(--accent);
+            transform: rotateY(180deg);
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            border: 1px solid rgba(108,99,255,0.3);
+        }
+        .flashcard-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            opacity: 0.8;
+            margin-bottom: 0.5rem;
+        }
+        .flashcard-text {
+            font-size: 1.1rem;
+            font-weight: 600;
+            line-height: 1.4;
+        }
+
         /* ── Toast ──────────────────────────────────────── */
         .toast-container {
             position: fixed;
@@ -816,6 +874,23 @@ function renderDrafts(drafts) {
             ` : ''}
 
             <div class="draft-summary">${esc(d.summary_short)}</div>
+            
+            ${d.flashcard_question && d.flashcard_answer ? `
+            <div class="flashcard-container">
+                <div class="flashcard">
+                    <div class="flashcard-face flashcard-front">
+                        <div class="flashcard-label">🧠 AI Flashcard</div>
+                        <div class="flashcard-text">${esc(d.flashcard_question)}</div>
+                        <div style="font-size: 0.7rem; margin-top: 0.5rem; opacity: 0.6;">(Hover to reveal)</div>
+                    </div>
+                    <div class="flashcard-face flashcard-back">
+                        <div class="flashcard-label">Answer</div>
+                        <div class="flashcard-text">${esc(d.flashcard_answer)}</div>
+                    </div>
+                </div>
+            </div>
+            ` : ''}
+
             <div class="draft-tags">
                 ${(d.theme_tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}
             </div>
@@ -920,13 +995,22 @@ async function approveReject(draftId, approved) {
             const failed = Object.entries(ch)
                 .filter(([_, r]) => !r.success)
                 .map(([name, r]) => `${name} (${r.error || 'unknown error'})`);
+            const succeeded = Object.entries(ch)
+                .filter(([_, r]) => r.success)
+                .map(([name, _]) => name);
+                
+            let msg = '';
+            if (succeeded.length > 0) {
+                msg += `✅ Published to: ${succeeded.join(', ')}. `;
+            }
             if (failed.length > 0) {
-                toast(`Approved, but failed to publish to: ${failed.join(', ')}`, 'error');
+                msg += `❌ Failed: ${failed.join(', ')}.`;
+                toast(msg, 'error');
             } else {
-                toast('Approved and successfully published to all channels!', 'success');
+                toast(msg, 'success');
             }
         } else {
-            toast(msg + (data.new_state || ''), approved ? 'success' : 'info');
+            toast('Approved ' + (data.new_state || ''), approved ? 'success' : 'info');
         }
         loadDrafts();
     } catch (e) {

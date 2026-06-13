@@ -104,6 +104,14 @@ class PostDraft(BaseModel):
         default=None,
         description="Suggestions for improving social appeal or explanation of the score",
     )
+    flashcard_question: Optional[str] = Field(
+        default=None,
+        description="Optional AI trivia question extracted for interactive flashcard posts"
+    )
+    flashcard_answer: Optional[str] = Field(
+        default=None,
+        description="Optional AI trivia answer for interactive flashcard posts"
+    )
 
 
 class AdminApprovalAction(BaseModel):
