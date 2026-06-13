@@ -2,13 +2,13 @@
 
 > Multi-agent pipeline for aggregating, curating, and publishing NLP/AI content — built for the **{Tech: Europe} Munich AI Hackathon** under the **Atira** (Agent–Human Orchestration) track.
 
-## ✨ What It Does
+## ✨ What It Does (V2 Upgrade)
 
-1. **Crawls** NLP/AI feeds (arXiv, HuggingFace, Reddit, Substacks) asynchronously
-2. **Classifies** relevance with a lightweight SLM gate (Pioneer/Fastino architecture)
-3. **Curates** polished social media posts via Google Gemini (`gemini-2.5-flash`)
-4. **Reviews** drafts through a human-in-the-loop admin dashboard
-5. **Publishes** approved content to Discord & LinkedIn
+1. **Autonomous Crawling:** `APScheduler` kicks off background jobs every morning at 08:00 AM to fetch arXiv, HuggingFace, Reddit, and Substack.
+2. **Classifies & Learns:** Uses Pioneer/Fastino SLM for sub-second structured entity extraction. Rejected posts are fed into an Adaptive Inference Loop (`pioneer_feedback.jsonl`) to train the model.
+3. **Multi-Track Curation:** Google Gemini (`gemini-2.5-flash`) dynamically switches between "News Digest", "Deep Dive", and "Tool Spotlight" formats while injecting random vibes (Hype, Academic, Casual).
+4. **Persistent Storage:** All drafts are permanently saved into an `aiosqlite` database (`munichnlp.db`).
+5. **Human-in-the-loop Publishing:** The admin dashboard allows for 1-click approvals, instantly dispatching visually stunning `fal.ai` media posts to Discord & LinkedIn.
 
 ## 🏗️ Architecture
 
@@ -79,7 +79,8 @@ uv run pytest -v
 │   ├── curator_agent.py      # Gemini-powered content synthesis
 │   └── publisher_agent.py    # Discord & LinkedIn dispatchers
 ├── db/
-│   └── mock_db.py            # Async in-memory draft store
+│   ├── database.py           # Persistent aiosqlite database
+│   └── mock_db.py            # Isolated mock DB proxy for pytest
 ├── schemas/
 │   └── pydantic_models.py    # Pydantic V2 data contracts
 ├── tests/                    # pytest + pytest-asyncio suite
@@ -95,9 +96,11 @@ uv run pytest -v
 |-------|-----------|
 | Runtime | Python 3.12 |
 | API Server | FastAPI + Uvicorn |
+| Task Scheduler | APScheduler |
+| Database | SQLite (`aiosqlite`) |
 | AI Curation | Google Gemini via `google-genai` SDK |
 | Web Search | Tavily |
-| SLM Gate | Pioneer/Fastino (keyword heuristics MVP) |
+| SLM Gate | Pioneer/Fastino (GLiNER2 Adaptive Inference Loop) |
 | Validation | Pydantic V2 |
 | Package Mgr | astral-sh/uv |
 | Linting | Ruff |
