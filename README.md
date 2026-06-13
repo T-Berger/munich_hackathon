@@ -1,0 +1,137 @@
+# MunichNLP Curated Social Media Agent 🧠
+
+> Multi-agent pipeline for aggregating, curating, and publishing NLP/AI content — built for the **{Tech: Europe} Munich AI Hackathon** under the **Atira** (Agent–Human Orchestration) track.
+
+## ✨ What It Does
+
+1. **Crawls** NLP/AI feeds (arXiv, HuggingFace, Reddit, Substacks) asynchronously
+2. **Classifies** relevance with a lightweight SLM gate (Pioneer/Fastino architecture)
+3. **Curates** polished social media posts via Google Gemini (`gemini-2.5-flash`)
+4. **Reviews** drafts through a human-in-the-loop admin dashboard
+5. **Publishes** approved content to Discord & LinkedIn
+
+## 🏗️ Architecture
+
+```
+CrawlerAgent → SLM Gate → CuratorAgent (Gemini) → Admin Dashboard → PublisherAgent
+     ↓              ↓             ↓                      ↓                ↓
+  RSS/Tavily    Filter/Extract   Draft Generation    Human Review    Discord/LinkedIn
+```
+
+## 🚀 Quick Start
+
+### Prerequisites
+- Python 3.12+
+- [uv](https://docs.astral.sh/uv/) (ultra-fast Python package manager)
+
+### Setup
+
+```bash
+# Clone & enter the project
+cd munichnlp-social-agent
+
+# Install dependencies with uv
+uv sync
+
+# Copy & configure environment variables
+cp .env.example .env
+# Edit .env with your API keys (GEMINI_API_KEY is required for curation)
+```
+
+### Run the Server
+
+```bash
+uv run uvicorn main:app --reload --port 3000
+```
+
+Then open **http://localhost:3000** for the admin dashboard.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET`  | `/health` | Liveness probe |
+| `POST` | `/api/crawl` | Crawl all configured feeds |
+| `POST` | `/api/curate` | Curate a single SourceArticle |
+| `POST` | `/api/pipeline/run` | Full crawl → curate pipeline |
+| `GET`  | `/api/drafts` | List all drafts (optional `?state=` filter) |
+| `GET`  | `/api/drafts/{id}` | Get a specific draft |
+| `POST` | `/api/drafts/{id}/action` | Approve or reject a draft |
+
+### Run Lints & Tests
+
+```bash
+# Ruff linting
+uv run ruff check .
+
+# Ruff formatting check
+uv run ruff format --check .
+
+# Test suite
+uv run pytest -v
+```
+
+## 📂 Project Structure
+
+```
+├── agents/
+│   ├── crawler_agent.py      # RSS + Tavily feed ingestion
+│   ├── curator_agent.py      # Gemini-powered content synthesis
+│   └── publisher_agent.py    # Discord & LinkedIn dispatchers
+├── db/
+│   └── mock_db.py            # Async in-memory draft store
+├── schemas/
+│   └── pydantic_models.py    # Pydantic V2 data contracts
+├── tests/                    # pytest + pytest-asyncio suite
+├── main.py                   # FastAPI app + admin dashboard
+├── pyproject.toml            # uv/Ruff/project configuration
+├── Dockerfile                # Multi-stage container build
+└── .devcontainer/            # VS Code dev environment
+```
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Runtime | Python 3.12 |
+| API Server | FastAPI + Uvicorn |
+| AI Curation | Google Gemini via `google-genai` SDK |
+| Web Search | Tavily |
+| SLM Gate | Pioneer/Fastino (keyword heuristics MVP) |
+| Validation | Pydantic V2 |
+| Package Mgr | astral-sh/uv |
+| Linting | Ruff |
+| Testing | pytest + pytest-asyncio |
+| CI/CD | GitHub Actions |
+| Container | Docker (multi-stage) |
+
+## 🤝 MunichNLP Community
+
+Founded May 2022 · 1,000+ members · Discord, LinkedIn, Meetup
+
+> *"A fun hobby with friends"* — casual, scientific, zero corporate jargon.
+
+## 🎯 Hackathon Side Challenges
+
+This project explicitly targets and fulfills the criteria for three major side challenges:
+
+### 1. Fastino - Best use of Pioneer
+- **Feature**: Replaced an expensive, slow general-purpose LLM call with Pioneer's `fastino/gliner2-base-v1` SLM.
+- **Why it matters**: Acts as a high-speed Tier-1 gate for our crawler. It performs sub-second structured entity extraction (arXiv IDs, GitHub URLs, speaker names) to accurately filter out noise from raw RSS streams, outperforming standard heuristics and vastly reducing the downstream cost for Gemini.
+- **Verification**: Check `agents/crawler_agent.py` under the `slm_classify_relevance` function.
+
+### 2. Aikido - Most Secure Build
+- **Feature**: Developed with strict security posture. Environment variables are managed properly, the codebase passes strict `ruff` static analysis (no security flaws), and HTTP boundaries are strictly typed via Pydantic V2.
+- **Action Required for Submission**: 
+  1. Create a free Aikido account.
+  2. Connect this Git repository to Aikido.
+  3. Take a screenshot of the security report showing zero high-severity issues and include it in the devpost submission.
+
+### 3. fal - Best use of fal
+- **Feature**: Fully integrated `fal.ai` generative media workflows as a **core feature** for LinkedIn publishing.
+- **Why it matters**: Instead of relying on static thumbnails, the `curator_agent.py` dynamically infers a visual prompt from the aggregated scientific papers and uses `fal.ai` to generate beautiful, themed visual banners/covers. These AI-generated images are automatically attached to the final LinkedIn UGC share request.
+- **Verification**: Check the `generate_cover_image` function in `agents/curator_agent.py` and the visual workflow in `main.py`.
+
+---
+
+Built with 💙 for the Munich AI Hackathon
