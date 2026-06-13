@@ -41,6 +41,9 @@ async def test_generate_curated_draft_success():
         "theme_tags": ["NLP", "Multilingual", "LLM"],
         "social_appeal_score": 0.85,
         "appeal_feedback": "Great hooks and formatting.",
+        "flashcard_question": "What is the primary advantage of RoPE?",
+        "flashcard_answer": "Rotary Position Embedding preserves relative distances.",
+        "short_video_script": ["Hook: Alignment is slow", "Context: New scaling", "Value: 10x speed", "CTA: Read more"]
     }
 
     mock_response = MagicMock()
@@ -64,6 +67,10 @@ async def test_generate_curated_draft_success():
         assert "MunichNLP" in draft.discord_copy
         assert draft.social_appeal_score == 0.85
         assert draft.appeal_feedback == "Great hooks and formatting."
+        assert draft.flashcard_question == "What is the primary advantage of RoPE?"
+        assert draft.flashcard_answer == "Rotary Position Embedding preserves relative distances."
+        assert len(draft.short_video_script) == 4
+        assert draft.short_video_script[0] == "Hook: Alignment is slow"
 
 
 # ---------------------------------------------------------------------------
