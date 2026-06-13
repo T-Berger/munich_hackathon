@@ -1,0 +1,548 @@
+# ruff: noqa: E501, E402
+"""MunichNLP – Feed Crawler Agent.
+
+Phase 1 of the pipeline.  Asynchronously scrapes RSS feeds, runs Tavily
+web-search expansions for context grounding, and yields validated
+``SourceArticle`` models for the downstream curator.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any, Dict, List, Optional
+from xml.etree.ElementTree import ParseError as XMLParseError
+
+import httpx
+
+from schemas.pydantic_models import ContentOrigin, ExtractedEntities, SourceArticle
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Configuration – feeds & API keys
+# ---------------------------------------------------------------------------
+
+# Default curated RSS feeds (extend via env or config file)
+DEFAULT_FEEDS: List[Dict[str, str]] = [
+    {
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "arXiv",
+        "label": "arXiv Computation & Language",
+    },
+    {
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "arXiv",
+        "label": "arXiv Artificial Intelligence",
+    },
+    {
+        "url": "https://arxiv.org/rss/cs.NE",
+        "origin": "arXiv",
+        "label": "arXiv Neural and Evolutionary Computing",
+    },
+    {
+        "url": "https://arxiv.org/rss/cs.LG",
+        "origin": "arXiv",
+        "label": "arXiv Machine Learning",
+    },
+    {
+        "url": "https://raw.githubusercontent.com/huangboming/huggingface-daily-paper-feed/refs/heads/main/feed.xml",
+        "origin": "arXiv",
+        "label": "Hugging Face Daily Papers",
+    },
+    {
+        "url": "https://reddit.com/r/MachineLearning/.rss",
+        "origin": "Reddit",
+        "label": "r/MachineLearning",
+    },
+    {
+        "url": "https://reddit.com/r/LocalLLaMA/.rss",
+        "origin": "Reddit",
+        "label": "r/LocalLLaMA",
+    },
+    {
+        "url": "https://reddit.com/r/ArtificialInteligence/.rss",
+        "origin": "Reddit",
+        "label": "r/ArtificialInteligence",
+    },
+    {
+        "url": "https://reddit.com/r/singularity/.rss",
+        "origin": "Reddit",
+        "label": "r/singularity",
+    },
+    {
+        "url": "https://reddit.com/r/artificial/.rss",
+        "origin": "Reddit",
+        "label": "r/artificial",
+    },
+    {
+        "url": "https://reddit.com/r/OpenAI/.rss",
+        "origin": "Reddit",
+        "label": "r/OpenAI",
+    },
+    {
+        "url": "https://reddit.com/r/ClaudeAI/.rss",
+        "origin": "Reddit",
+        "label": "r/ClaudeAI",
+    },
+    {
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "Blog",
+        "label": "Hugging Face Blog",
+    },
+    {
+        "url": "https://openai.com/feed.xml",
+        "origin": "Blog",
+        "label": "OpenAI Blog",
+    },
+    {
+        "url": "https://deepmind.google/blog/feed/basic/",
+        "origin": "Blog",
+        "label": "Google DeepMind Blog",
+    },
+    {
+        "url": "https://blog.langchain.dev/rss/",
+        "origin": "Blog",
+        "label": "LangChain Blog",
+    },
+    {
+        "url": "https://rsshub.bestblogs.dev/anthropic/news",
+        "origin": "Blog",
+        "label": "Anthropic News (Community)",
+    },
+    {
+        "url": "https://research.facebook.com/feed/",
+        "origin": "Blog",
+        "label": "Meta Research Blog",
+    },
+    {
+        "url": "https://pytorch.org/feed.xml",
+        "origin": "Blog",
+        "label": "PyTorch Blog",
+    },
+    {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "origin": "Blog",
+        "label": "TechCrunch AI",
+    },
+    {
+        "url": "https://venturebeat.com/category/ai/feed/",
+        "origin": "Blog",
+        "label": "VentureBeat AI",
+    },
+    {
+        "url": "https://www.technologyreview.com/feed/topic/ai/",
+        "origin": "Blog",
+        "label": "MIT Tech Review AI",
+    },
+    {
+        "url": "https://aws.amazon.com/blogs/machine-learning/feed/",
+        "origin": "Blog",
+        "label": "AWS Machine Learning Blog",
+    },
+    {
+        "url": "https://thegradient.pub/rss/",
+        "origin": "Blog",
+        "label": "The Gradient",
+    },
+    {
+        "url": "https://www.marktechpost.com/feed/",
+        "origin": "Blog",
+        "label": "MarkTechPost",
+    },
+    {
+        "url": "https://hnrss.org/newest?q=machine+learning+OR+LLM+OR+transformer+OR+generative+AI",
+        "origin": "Other",
+        "label": "Hacker News AI/ML",
+    },
+]
+
+TAVILY_API_KEY: str = os.getenv("TAVILY_API_KEY", "")
+PIONEER_API_KEY: str = os.getenv("PIONEER_API_KEY", os.getenv("FASTINO_API_KEY", ""))
+
+# Minimum SLM relevance score to keep an article
+RELEVANCE_THRESHOLD: float = float(os.getenv("RELEVANCE_THRESHOLD", "0.40"))
+
+
+# ---------------------------------------------------------------------------
+# RSS feed parsing
+# ---------------------------------------------------------------------------
+
+
+async def fetch_rss_feed(
+    client: httpx.AsyncClient,
+    feed_url: str,
+    origin: str,
+) -> List[Dict[str, Any]]:
+    """Fetch and parse an RSS/Atom feed into raw dicts.
+
+    Uses ``feedparser`` for robust XML handling.  Returns an empty list
+    on network or parse failures so the pipeline never stalls.
+    """
+    try:
+        import feedparser  # lazy import keeps module importable without it
+
+        resp = await client.get(feed_url, timeout=15.0)
+        resp.raise_for_status()
+        parsed = feedparser.parse(resp.text)
+        entries: List[Dict[str, Any]] = []
+        for entry in parsed.entries[:25]:  # cap per-feed volume
+            entries.append(
+                {
+                    "title": getattr(entry, "title", "Untitled"),
+                    "url": getattr(entry, "link", ""),
+                    "content_raw": getattr(
+                        entry, "summary", getattr(entry, "description", "")
+                    ),
+                    "author": getattr(entry, "author", None),
+                    "origin": origin,
+                }
+            )
+        logger.info("Parsed %d entries from %s", len(entries), feed_url)
+        return entries
+    except (httpx.HTTPError, XMLParseError, Exception) as exc:
+        logger.warning("Feed fetch failed for %s: %s", feed_url, exc)
+        return []
+
+
+# ---------------------------------------------------------------------------
+# Tavily context grounding
+# ---------------------------------------------------------------------------
+
+
+async def tavily_search(
+    query: str, max_results: int = 3
+) -> tuple[str, List[Dict[str, str]]]:
+    """Run an advanced Tavily web search to enrich article context.
+
+    Returns concatenated search result snippets (raw content truncated to 1500 chars)
+    and a list of dicts representing the newly found pages.
+    """
+    if not TAVILY_API_KEY:
+        logger.debug("TAVILY_API_KEY not set – skipping context grounding.")
+        return "", []
+
+    try:
+        from tavily import AsyncTavilyClient  # type: ignore[import-untyped]
+
+        tavily_client = AsyncTavilyClient(api_key=TAVILY_API_KEY)
+        results = await tavily_client.search(
+            query=query,
+            max_results=max_results,
+            search_depth="advanced",
+            include_raw_content=True,
+        )
+        snippets = []
+        found_pages = []
+        for r in results.get("results", []):
+            content = r.get("raw_content")
+            if not content:
+                content = r.get("content", "")
+            if len(content) > 1500:
+                content = content[:1500] + "... [truncated]"
+            snippets.append(f"Source: {r.get('url')}\nContent: {content}")
+            found_pages.append(
+                {
+                    "url": r.get("url", ""),
+                    "title": r.get("title", "Tavily Deep Context"),
+                    "content": content,
+                }
+            )
+        return "\n---\n".join(snippets), found_pages
+    except Exception as exc:
+        logger.warning("Tavily search failed: %s", exc)
+        return "", []
+
+
+# ---------------------------------------------------------------------------
+# Lightweight SLM relevance scoring (Pioneer / Fastino stub)
+# ---------------------------------------------------------------------------
+
+
+async def slm_classify_relevance(
+    title: str,
+    content: str,
+) -> tuple[float, ExtractedEntities]:
+    """Tier-1 SLM gate – classifies relevance and extracts entities.
+
+    Uses Pioneer (Fastino) GLiNER2 API for sub-second, fine-grained, structured
+    entity extraction when configured. If PIONEER_API_KEY is not set, it falls back
+    to our high-performance keyword and regex heuristics.
+    """
+    import json
+    import re
+
+    # --- Real Pioneer/Fastino structured entity extraction if configured ───
+    if PIONEER_API_KEY:
+        try:
+            headers = {
+                "Authorization": f"Bearer {PIONEER_API_KEY}",
+                "Content-Type": "application/json",
+            }
+            # Pioneer OpenAI-compatible endpoint
+            payload = {
+                "model": "fastino/gliner2-base-v1",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "You are a structured entity extractor. Identify: 'arxiv_ids', 'github_urls', 'speaker_names', and 'keywords' from the given text.",
+                    },
+                    {"role": "user", "content": f"Title: {title}\nContent: {content}"},
+                ],
+                "response_format": {"type": "json_object"},
+            }
+            async with httpx.AsyncClient() as client:
+                resp = await client.post(
+                    "https://api.pioneer.ai/v1/chat/completions",
+                    json=payload,
+                    headers=headers,
+                    timeout=5.0,
+                )
+                if resp.status_code == 200:
+                    res_data = resp.json()
+                    content_text = res_data["choices"][0]["message"]["content"]
+                    extracted = json.loads(content_text)
+
+                    arxiv_ids = extracted.get("arxiv_ids", [])
+                    github_urls = extracted.get("github_urls", [])
+                    speaker_names = extracted.get("speaker_names", [])
+                    keywords = extracted.get("keywords", [])
+
+                    text_lower = f"{title} {content}".lower()
+                    hits = sum(1 for kw in keywords if kw.lower() in text_lower)
+                    score = min(hits / 5.0, 1.0)
+
+                    entities = ExtractedEntities(
+                        arxiv_ids=arxiv_ids,
+                        github_urls=github_urls,
+                        speaker_names=speaker_names,
+                        keywords=keywords,
+                    )
+                    logger.info(
+                        "Successfully extracted entities using Pioneer SLM: %s",
+                        entities,
+                    )
+                    return score, entities
+        except Exception as e:
+            logger.warning(
+                "Pioneer API call failed (falling back to heuristics): %s", e
+            )
+
+    # --- Heuristics Fallback ───────────────────────────────────────────────
+    text = f"{title} {content}".lower()
+
+    # --- Keyword scoring (cheap heuristic approximating SLM output) --------
+    nlp_keywords = [
+        "nlp",
+        "language model",
+        "transformer",
+        "llm",
+        "bert",
+        "gpt",
+        "attention",
+        "tokenizer",
+        "embedding",
+        "fine-tun",
+        "rlhf",
+        "rag",
+        "retrieval",
+        "alignment",
+        "multilingual",
+        "translation",
+        "benchmark",
+        "dataset",
+        "diffusion",
+        "generative",
+        "neural",
+        "deep learning",
+        "machine learning",
+        "reinforcement",
+        "agent",
+        "multimodal",
+        "vision-language",
+        "speech",
+        "arxiv",
+        "deepseek",
+        "claude",
+        "gemini",
+        "gpt-4",
+        "gpt-4o",
+        "reasoning model",
+        "agentic",
+        "open-source",
+        "mixture of experts",
+        "moe",
+        "vllm",
+        "ollama",
+        "sota",
+        "qwen",
+        "llama",
+        "prompt",
+    ]
+    hits = sum(1 for kw in nlp_keywords if kw in text)
+    score = min(hits / 5.0, 1.0)  # normalise to [0, 1]
+
+    # --- Entity extraction --------------------------------------------------
+    arxiv_ids = re.findall(r"\d{4}\.\d{4,5}", text)
+    github_urls_raw = re.findall(
+        r"https?://github\.com/[^\s\"'<>\)]+", f"{title} {content}"
+    )
+    entities = ExtractedEntities(
+        arxiv_ids=arxiv_ids,
+        github_urls=github_urls_raw,  # type: ignore[arg-type]
+        keywords=[kw for kw in nlp_keywords if kw in text],
+    )
+    return score, entities
+
+
+# ---------------------------------------------------------------------------
+# Public crawl orchestrator
+# ---------------------------------------------------------------------------
+
+
+async def crawl_all_feeds(
+    feeds: Optional[List[Dict[str, str]]] = None,
+) -> List[SourceArticle]:
+    """Crawl all configured feeds, score, and return relevant articles.
+
+    This is the main entry-point for Phase 1.
+
+    Returns:
+        A list of ``SourceArticle`` objects whose relevance score exceeds
+        ``RELEVANCE_THRESHOLD``.
+    """
+    feeds = feeds or DEFAULT_FEEDS
+    articles: List[SourceArticle] = []
+
+    async with httpx.AsyncClient(
+        headers={"User-Agent": "MunichNLP-Agent/0.1"},
+        follow_redirects=True,
+    ) as client:
+        for feed_cfg in feeds:
+            raw_entries = await fetch_rss_feed(
+                client,
+                feed_cfg["url"],
+                feed_cfg.get("origin", "Other"),
+            )
+
+            for entry in raw_entries:
+                if not entry.get("url"):
+                    continue
+
+                # --- SLM classification -----------------------------------
+                score, entities = await slm_classify_relevance(
+                    entry.get("title", ""),
+                    entry.get("content_raw", ""),
+                )
+
+                if score < RELEVANCE_THRESHOLD:
+                    logger.debug(
+                        "Skipping low-relevance (%.2f): %s",
+                        score,
+                        entry.get("title"),
+                    )
+                    continue
+
+                # --- Optional Tavily grounding ----------------------------
+                grounded_context = ""
+                found_pages = []
+                if entities.github_urls or entities.arxiv_ids:
+                    query_parts = [entry.get("title", "")]
+                    if entities.github_urls:
+                        query_parts.append(str(entities.github_urls[0]))
+                    if entities.arxiv_ids:
+                        query_parts.append(str(entities.arxiv_ids[0]))
+                    query = " ".join(query_parts)
+                    grounded_context, found_pages = await tavily_search(
+                        query, max_results=2
+                    )
+
+                content = entry.get("content_raw", "")
+                if grounded_context:
+                    content += f"\n\n[Tavily Deep Context]\n{grounded_context}"
+
+                origin_str = entry.get("origin", "Other")
+                try:
+                    origin = ContentOrigin(origin_str)
+                except ValueError:
+                    origin = ContentOrigin.other
+
+                article = SourceArticle(
+                    origin=origin,
+                    url=entry["url"],  # type: ignore[arg-type]
+                    title=entry.get("title", "Untitled"),
+                    author=entry.get("author"),
+                    content_raw=content,
+                    relevance_score=score,
+                )
+                articles.append(article)
+
+                # Add the new Tavily pages as source truth
+                for page in found_pages:
+                    if not page.get("url"):
+                        continue
+                    if not any(str(a.url) == str(page["url"]) for a in articles):
+                        tavily_article = SourceArticle(
+                            origin=ContentOrigin.other,
+                            url=page["url"],  # type: ignore[arg-type]
+                            title=page["title"],
+                            content_raw=page["content"],
+                            relevance_score=max(score, 0.8),  # inherit high relevance
+                        )
+                        articles.append(tavily_article)
+
+        # --- Dynamic Tavily trending topic search ---
+        if TAVILY_API_KEY:
+            logger.info("Fetching trending AI & NLP topics using Tavily search...")
+            trending_queries = [
+                "latest machine learning NLP breakthroughs github models this week",
+                "trending open source LLM model releases huggingface cs.CL",
+                "significant artificial intelligence scientific paper releases",
+                "trending deep learning AI github repository repository of the week",
+                "latest LLM reasoning models agents open source releases",
+                "sota NLP AI tool releases and neural networking advances",
+            ]
+            for query in trending_queries:
+                try:
+                    from tavily import AsyncTavilyClient
+
+                    tavily_client = AsyncTavilyClient(api_key=TAVILY_API_KEY)
+                    search_results = await tavily_client.search(
+                        query=query,
+                        max_results=5,
+                        search_depth="advanced",
+                        include_raw_content=True,
+                    )
+                    for res in search_results.get("results", []):
+                        title = res.get("title", "Trending Topic")
+                        url = res.get("url")
+                        content = res.get("raw_content") or res.get("content", "")
+                        if len(content) > 1500:
+                            content = content[:1500] + "... [truncated]"
+                        if not url or not content:
+                            continue
+
+                        # Score it using the SLM gate
+                        score, entities = await slm_classify_relevance(title, content)
+                        if score < RELEVANCE_THRESHOLD:
+                            continue
+
+                        article = SourceArticle(
+                            origin=ContentOrigin.other,
+                            url=url,  # type: ignore[arg-type]
+                            title=title,
+                            content_raw=content,
+                            relevance_score=score,
+                        )
+                        # Deduplicate by URL
+                        if not any(str(a.url) == str(article.url) for a in articles):
+                            articles.append(article)
+                except Exception as e:
+                    logger.warning("Failed to fetch trending topic from Tavily: %s", e)
+
+    logger.info(
+        "Crawl complete: %d relevant articles from %d feeds.",
+        len(articles),
+        len(feeds),
+    )
+    return articles
