@@ -1,0 +1,26 @@
+name: Python Code Sanity & Test Runner
+
+on: [push, pull_request]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv and Python environment
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Sync dependencies
+        run: uv sync
+
+      - name: Verify Ruff formatting and syntax linting
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Execute pytest test-suite
+        run: uv run pytest -v

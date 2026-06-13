@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse
 from agents.crawler_agent import crawl_all_feeds, slm_classify_relevance
 from agents.curator_agent import cluster_articles, generate_curated_draft
 from agents.publisher_agent import dispatch_approved_draft
-from db.mock_db import draft_store
+from db.database import draft_store
 from schemas.pydantic_models import (
     AdminApprovalAction,
     DraftState,
@@ -48,10 +48,26 @@ logger = logging.getLogger("munichnlp")
 # ---------------------------------------------------------------------------
 
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+scheduler = AsyncIOScheduler()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # noqa: ARG001
     logger.info("🚀  MunichNLP Social Agent starting up …")
+    
+    # Initialize SQLite database schema
+    from db.database import draft_store
+    await draft_store._init_db()
+
+    # Schedule automated daily crawl at 08:00 AM
+    scheduler.add_job(run_full_pipeline, 'cron', hour=8, minute=0)
+    scheduler.start()
+    logger.info("⏰  APScheduler started. Full pipeline scheduled for 08:00 AM daily.")
+    
     yield
+    
+    scheduler.shutdown()
     logger.info("👋  MunichNLP Social Agent shutting down.")
 
 
@@ -229,6 +245,27 @@ async def apply_admin_action(
             result["new_state"] = DraftState.published.value
 
     return result
+
+
+@app.post("/api/drafts/{draft_id}/reject", tags=["Admin"], response_model=Dict[str, Any])
+async def reject_draft(draft_id: uuid.UUID) -> Dict[str, Any]:
+    """Reject a draft and log feedback for Pioneer Adaptive Inference."""
+    draft = await draft_store.get_draft(draft_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    action = AdminApprovalAction(draft_id=draft_id, approved=False)
+    await draft_store.apply_action(action)
+    
+    # Trigger Pioneer Feedback Loop
+    from agents.crawler_agent import log_pioneer_feedback
+    log_pioneer_feedback(
+        text=draft.theme_title + " " + " ".join(draft.theme_tags),
+        entities={"title": draft.theme_title, "tags": draft.theme_tags},
+        outcome="rejected"
+    )
+
+    return {"success": True, "draft_id": str(draft_id), "status": "rejected"}
 
 
 # ---------------------------------------------------------------------------
@@ -846,25 +883,30 @@ function esc(s) {
 }
 
 async function approveReject(draftId, approved) {
+    if (!approved) {
+        try {
+            const res = await fetch(API + '/api/drafts/' + draftId + '/reject', { method: 'POST' });
+            if (!res.ok) throw new Error(await res.text());
+            toast('Draft rejected and logged for Pioneer Adaptive Inference feedback.', 'info');
+            loadDrafts();
+        } catch (e) {
+            toast('Action failed: ' + e.message, 'error');
+        }
+        return;
+    }
+
     const action = {
         draft_id: draftId,
         approver_username: 'admin',
-        approved: approved,
+        approved: true,
     };
-    if (approved) {
-        const discordEl = document.getElementById(`discord-copy-${draftId}`);
-        const linkedinEl = document.getElementById(`linkedin-copy-${draftId}`);
-        const blogEl = document.getElementById(`blog-copy-${draftId}`);
-        if (discordEl) {
-            action.edited_discord_copy = discordEl.value;
-        }
-        if (linkedinEl) {
-            action.edited_linkedin_copy = linkedinEl.value;
-        }
-        if (blogEl) {
-            action.edited_blog_copy = blogEl.value;
-        }
-    }
+    const discordEl = document.getElementById(`discord-copy-${draftId}`);
+    const linkedinEl = document.getElementById(`linkedin-copy-${draftId}`);
+    const blogEl = document.getElementById(`blog-copy-${draftId}`);
+    if (discordEl) action.edited_discord_copy = discordEl.value;
+    if (linkedinEl) action.edited_linkedin_copy = linkedinEl.value;
+    if (blogEl) action.edited_blog_copy = blogEl.value;
+
     try {
         const res = await fetch(API + '/api/drafts/' + draftId + '/action', {
             method: 'POST',
@@ -873,8 +915,7 @@ async function approveReject(draftId, approved) {
         });
         const data = await res.json();
         
-        let msg = approved ? 'Draft approved! ' : 'Draft rejected.';
-        if (approved && data.publish_result) {
+        if (data.publish_result) {
             const ch = data.publish_result.channels || {};
             const failed = Object.entries(ch)
                 .filter(([_, r]) => !r.success)

@@ -163,6 +163,20 @@ PIONEER_API_KEY: str = os.getenv("PIONEER_API_KEY", os.getenv("FASTINO_API_KEY",
 # Minimum SLM relevance score to keep an article
 RELEVANCE_THRESHOLD: float = float(os.getenv("RELEVANCE_THRESHOLD", "0.40"))
 
+def log_pioneer_feedback(text: str, entities: dict, outcome: str = "rejected"):
+    """Log Pioneer GLiNER2 extractions for human-in-the-loop adaptive inference."""
+    try:
+        feedback = {
+            "text": text,
+            "extracted_entities": entities,
+            "human_outcome": outcome,
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat()
+        }
+        with open("pioneer_feedback.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(feedback) + "\n")
+    except Exception as e:
+        logger.error(f"Failed to log Pioneer feedback: {e}")
+
 
 # ---------------------------------------------------------------------------
 # RSS feed parsing
