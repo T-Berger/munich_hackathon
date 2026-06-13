@@ -119,9 +119,15 @@ async def publish_to_linkedin(
         return {"success": False, "error": "Access token not configured"}
 
     # Build LinkedIn UGC post payload
+    linkedin_text = draft.linkedin_copy
+    if draft.flashcard_question and draft.flashcard_answer:
+        # LinkedIn does not support CSS or spoilers.
+        # We use a standard growth hack: pushing the answer below the "See more" fold.
+        linkedin_text += f"\n\n🧠 **AI Flashcard**\n**Q:** {draft.flashcard_question}\n\n👇 Click 'See more' for the answer!\n.\n.\n.\n.\n.\n**A:** {draft.flashcard_answer}"
+
     share_content: Dict[str, Any] = {
         "shareCommentary": {
-            "text": draft.linkedin_copy,
+            "text": linkedin_text,
         },
         "shareMediaCategory": "NONE",
     }
