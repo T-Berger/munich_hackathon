@@ -176,6 +176,23 @@ async def generate_curated_draft(
     PostDraft
         A validated Pydantic model ready for human review.
     """
+    import random
+    
+    # Select random track and vibe for V2 Multi-Track Curation
+    TRACKS = [
+        "News Digest (standard round-up of all provided topics)",
+        "Deep Dive (focus 80% of the text on the most technical or complex article, ignoring minor ones)",
+        "Tool Spotlight (focus heavily on any GitHub repos or practical tools mentioned, explaining how to use them)"
+    ]
+    VIBES = [
+        "Academic & Scholarly (professional, precise, analytical)",
+        "Hype & Visionary (exciting, futuristic, bold claims, engaging)",
+        "Casual & Friendly (accessible, 'fun hobby with friends' tone)"
+    ]
+    
+    selected_track = random.choice(TRACKS)
+    selected_vibe = random.choice(VIBES)
+
     client = initialize_gemini_client()
 
     # Build the user prompt with entity context
@@ -195,6 +212,11 @@ async def generate_curated_draft(
 
     user_prompt = (
         f"Summarise the following NLP/AI content for the MunichNLP community.\n\n"
+        f"**CRITICAL INSTRUCTION - DYNAMIC CURATION TRACK & VIBE**\n"
+        f"You must strictly adopt the following format track and writing vibe for this specific post:\n"
+        f"- FORMAT TRACK: {selected_track}\n"
+        f"- WRITING VIBE: {selected_vibe}\n\n"
+        f"Ensure you append a tag representing the vibe (e.g. 'Vibe: Hype') and the track (e.g. 'Track: Deep Dive') to the `theme_tags` array so the Admin can see it.\n\n"
         f"---\n{article_content}\n---"
         f"{entity_block}"
     )
