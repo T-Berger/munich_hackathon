@@ -159,6 +159,7 @@ async def generate_cover_image(
 @retry(wait=wait_exponential(min=2, max=15), stop=stop_after_attempt(3))
 async def generate_curated_draft(
     article_content: str,
+    brand_id: str = "munichnlp",
     entities: Optional[ExtractedEntities] = None,
     *,
     sources: Optional[List[str]] = None,
@@ -216,8 +217,23 @@ async def generate_curated_draft(
         if parts:
             entity_block = "\n\n**Extracted Entities:**\n" + "\n".join(parts)
 
+    # Load dynamic brand config
+    brand_name = "MunichNLP"
+    system_instruction = SYSTEM_INSTRUCTION
+    try:
+        if os.path.exists("config/brands.json"):
+            with open("config/brands.json", "r") as f:
+                brands = json.load(f)
+                if brand_id in brands:
+                    brand_name = brands[brand_id].get("name", brand_name)
+                    # Override the default prompt with the brand's identity prompt
+                    if "system_prompt" in brands[brand_id]:
+                        system_instruction = brands[brand_id]["system_prompt"] + "\n\n" + SYSTEM_INSTRUCTION.split("## Tone Guidelines")[1]
+    except Exception as e:
+        logger.warning("Failed to load brand config for %s: %s", brand_id, e)
+
     user_prompt = (
-        f"Summarise the following NLP/AI content for the MunichNLP community.\n\n"
+        f"Summarise the following NLP/AI content for the {brand_name} community.\n\n"
         f"**CRITICAL INSTRUCTION - DYNAMIC CURATION TRACK & VIBE**\n"
         f"You must strictly adopt the following format track and writing vibe for this specific post:\n"
         f"- FORMAT TRACK: {selected_track}\n"
@@ -227,14 +243,14 @@ async def generate_curated_draft(
         f"{entity_block}"
     )
 
-    logger.info("Sending curation request to %s …", GEMINI_MODEL)
+    logger.info("Sending curation request to %s for brand %s …", GEMINI_MODEL, brand_id)
 
     # Call Gemini
     response = client.models.generate_content(
         model=GEMINI_MODEL,
         contents=user_prompt,
         config={
-            "system_instruction": SYSTEM_INSTRUCTION,
+            "system_instruction": system_instruction,
             "temperature": 0.7,
             "max_output_tokens": 8192,
             "response_mime_type": "application/json",
@@ -263,6 +279,7 @@ async def generate_curated_draft(
         draft_sources = list(set(draft_sources + sources))
 
     draft = PostDraft(
+        brand_id=brand_id,
         state=DraftState.pending_review,
         theme_title=payload.get("theme_title", "Untitled Digest"),
         original_sources=draft_sources,
@@ -315,6 +332,7 @@ async def generate_curated_draft(
 
 async def curate_articles(
     articles_content: List[Dict[str, Any]],
+    brand_id: str = "munichnlp",
 ) -> List[PostDraft]:
     """Generate drafts for a batch of articles.
 
@@ -334,6 +352,7 @@ async def curate_articles(
         try:
             draft = await generate_curated_draft(
                 article_content=item["content"],
+                brand_id=brand_id,
                 entities=item.get("entities"),
                 sources=item.get("sources"),
             )

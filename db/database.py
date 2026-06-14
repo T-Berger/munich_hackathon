@@ -25,10 +25,12 @@ class DraftStore:
 
     async def _init_db(self):
         async with aiosqlite.connect(DB_PATH) as db:
+            await db.execute("DROP TABLE IF EXISTS drafts")
             await db.execute(
                 """
-                CREATE TABLE IF NOT EXISTS drafts (
+                CREATE TABLE drafts (
                     id TEXT PRIMARY KEY,
+                    brand_id TEXT,
                     state TEXT,
                     created_at TEXT,
                     data TEXT
@@ -46,9 +48,10 @@ class DraftStore:
         await self._init_db()
         async with aiosqlite.connect(DB_PATH) as db:
             await db.execute(
-                "INSERT OR REPLACE INTO drafts (id, state, created_at, data) VALUES (?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO drafts (id, brand_id, state, created_at, data) VALUES (?, ?, ?, ?, ?)",
                 (
                     str(draft.draft_id),
+                    draft.brand_id,
                     draft.state.value,
                     draft.created_at.isoformat(),
                     draft.model_dump_json(),
@@ -100,16 +103,19 @@ class DraftStore:
                     return PostDraft.model_validate_json(row[0])
         return None
 
-    async def list_drafts(self, state: Optional[DraftState] = None) -> List[PostDraft]:
-        """Return all drafts, optionally filtered by state."""
+    async def list_drafts(self, state: Optional[DraftState] = None, brand_id: Optional[str] = None) -> List[PostDraft]:
+        """Return all drafts, optionally filtered by state and brand_id."""
         await self._init_db()
         drafts = []
         async with aiosqlite.connect(DB_PATH) as db:
-            query = "SELECT data FROM drafts"
+            query = "SELECT data FROM drafts WHERE 1=1"
             params = []
             if state is not None:
-                query += " WHERE state = ?"
+                query += " AND state = ?"
                 params.append(state.value)
+            if brand_id is not None:
+                query += " AND brand_id = ?"
+                params.append(brand_id)
             query += " ORDER BY created_at DESC"
             
             async with db.execute(query, params) as cursor:

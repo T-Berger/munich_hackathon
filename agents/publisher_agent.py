@@ -28,6 +28,23 @@ LINKEDIN_ORG_URN: str = os.getenv("LINKEDIN_ORG_URN", "urn:li:organization:00000
 DEVTO_API_KEY: str = os.getenv("DEVTO_API_KEY", "")
 MEDIUM_INTEGRATION_TOKEN: str = os.getenv("MEDIUM_INTEGRATION_TOKEN", "")
 
+import json
+
+def get_brand_env(brand_id: str, key: str, default: str) -> str:
+    """Load an environment variable, preferring brand-specific overrides."""
+    try:
+        if os.path.exists("config/brands.json"):
+            with open("config/brands.json", "r") as f:
+                brands = json.load(f)
+                if brand_id in brands and "env_overrides" in brands[brand_id]:
+                    val = brands[brand_id]["env_overrides"].get(key)
+                    if val:
+                        return val
+    except Exception:
+        pass
+    return default
+
+
 
 # ---------------------------------------------------------------------------
 # Discord Webhook publisher
@@ -39,7 +56,8 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
 
     Returns a dict with ``success`` bool and optional ``error`` message.
     """
-    if not DISCORD_WEBHOOK_URL:
+    discord_url = get_brand_env(draft.brand_id, "DISCORD_WEBHOOK_URL", DISCORD_WEBHOOK_URL)
+    if not discord_url:
         logger.warning("DISCORD_WEBHOOK_URL not set – skipping Discord publish.")
         return {"success": False, "error": "Webhook URL not configured"}
 
@@ -84,7 +102,7 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
     try:
         async with httpx.AsyncClient() as client:
             resp = await client.post(
-                DISCORD_WEBHOOK_URL,
+                discord_url,
                 json=payload,
                 timeout=10.0,
             )
@@ -111,8 +129,8 @@ async def publish_to_linkedin(
 
     Returns a dict with ``success`` bool and optional ``error`` message.
     """
-    token = access_token or LINKEDIN_ACCESS_TOKEN
-    urn = org_urn or LINKEDIN_ORG_URN
+    token = access_token or get_brand_env(draft.brand_id, "LINKEDIN_ACCESS_TOKEN", LINKEDIN_ACCESS_TOKEN)
+    urn = org_urn or get_brand_env(draft.brand_id, "LINKEDIN_ORG_URN", LINKEDIN_ORG_URN)
 
     if not token:
         logger.warning("LINKEDIN_ACCESS_TOKEN not set – skipping LinkedIn publish.")
@@ -184,7 +202,8 @@ async def publish_to_linkedin(
 
 async def publish_to_devto(draft: PostDraft) -> Dict[str, Any]:
     """Publish the long-form blog copy to Dev.to."""
-    if not DEVTO_API_KEY:
+    devto_key = get_brand_env(draft.brand_id, "DEVTO_API_KEY", DEVTO_API_KEY)
+    if not devto_key:
         logger.info("DEVTO_API_KEY not set – skipping Dev.to publish.")
         return {"success": False, "error": "API key not configured"}
     if not draft.blog_copy:
@@ -205,7 +224,7 @@ async def publish_to_devto(draft: PostDraft) -> Dict[str, Any]:
     }
     
     headers = {
-        "api-key": DEVTO_API_KEY,
+        "api-key": devto_key,
         "Content-Type": "application/json",
     }
     
@@ -227,14 +246,15 @@ async def publish_to_devto(draft: PostDraft) -> Dict[str, Any]:
 
 async def publish_to_medium(draft: PostDraft) -> Dict[str, Any]:
     """Publish the long-form blog copy to Medium."""
-    if not MEDIUM_INTEGRATION_TOKEN:
+    medium_token = get_brand_env(draft.brand_id, "MEDIUM_INTEGRATION_TOKEN", MEDIUM_INTEGRATION_TOKEN)
+    if not medium_token:
         logger.info("MEDIUM_INTEGRATION_TOKEN not set – skipping Medium publish.")
         return {"success": False, "error": "Token not configured"}
     if not draft.blog_copy:
         return {"success": False, "error": "No blog copy generated"}
 
     headers = {
-        "Authorization": f"Bearer {MEDIUM_INTEGRATION_TOKEN}",
+        "Authorization": f"Bearer {medium_token}",
         "Content-Type": "application/json",
         "Accept": "application/json",
     }

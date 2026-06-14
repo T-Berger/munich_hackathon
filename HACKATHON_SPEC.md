@@ -41,6 +41,9 @@ This asynchronous Python layout flows from multi-channel content scraping, to LL
          ▼                          ▼                          ▼
    [Tavily Client]         [Pydantic Message Validation]   [google-genai SDK]
          │                          │                          │
+         │                          │                          │
+ [Playwright Fallback]      [brands.json Identity Router]      │
+         │                          │                          │
          └──────────────────────────┼──────────────────────────┘
                                     ▼
                       ┌────────────────────────────┐
@@ -101,8 +104,8 @@ class AdminApprovalAction(BaseModel):
 
 ### Agent 1: Feed Crawler Agent (`crawler_agent`)
 - **Role**: Continuously crawls designated MunichNLP sources (RSS feeds and trending reddit subreddits), and runs dynamic Tavily searches.
-- **Required Tools**: `tavily-python` Search API, custom RSS parsers, Pioneer/Fastino structured SLM extraction.
-- **Workflow**: Retrieves raw inputs, runs sub-second structured entity extraction using Pioneer GLiNER2 (to filter noisy or off-topic items), parses HTML blocks, and writes validated `SourceArticle` structures.
+- **Required Tools**: `tavily-python` Search API, custom RSS parsers, Pioneer/Fastino structured SLM extraction, `Playwright` for headless browsing.
+- **Workflow**: Retrieves raw inputs, runs sub-second structured entity extraction using Pioneer GLiNER2. If APIs or feeds block requests (403 Forbidden), it automatically falls back to mimicking human behavior via a Playwright Chromium headless browser to bypass basic anti-bot limits. Writes validated `SourceArticle` structures.
 - **Human Handover Checkpoint**: Triggers error alerts to the system admin if target feeds are blocked or rate limits require credential rotating.
 
 ### Agent 2: AI Summarist & Copywriter Agent (`gemini_curator_agent`)
@@ -112,6 +115,7 @@ class AdminApprovalAction(BaseModel):
   > You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.
 - **Fact-Checking Guardrail**: Implements a strict secondary LLM validation pass (`verify_draft_facts`). Any hallucinated metrics or claims trigger an automatic rewrite loop before human review.
 - **Input/Output Channel**: Ingests `List[SourceArticle]` (clustered groups); yields a fully formed `PostDraft` structure.
+- **Multi-Tenant White-Labeling**: Orchestrates multiple brands out of the box via `config/brands.json`. It dynamically injects the brand's identity system prompt over the default instruction.
 - **Dynamic Refinement**: Supports an interactive backend refinement endpoint (`/api/drafts/{id}/refine`) to rewrite copy on-the-fly based on natural language instructions.
 
 ### Agent 3: Outbound Delivery Agent (`publisher_agent`)

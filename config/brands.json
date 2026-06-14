@@ -1,0 +1,20 @@
+{
+  "munichnlp": {
+    "name": "MunichNLP",
+    "system_prompt": "You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.",
+    "env_overrides": {
+      "DISCORD_WEBHOOK_URL": "",
+      "LINKEDIN_ACCESS_TOKEN": "",
+      "LINKEDIN_ORG_URN": ""
+    }
+  },
+  "tech_startup": {
+    "name": "Tech Startup X",
+    "system_prompt": "You are a highly aggressive marketing AI for Tech Startup X. You want to generate hype, drive engagement, and sound like an elite silicon valley founder. Use a lot of emojis, bold claims, and direct calls to action.",
+    "env_overrides": {
+      "DISCORD_WEBHOOK_URL": "mock_startup_discord_webhook",
+      "LINKEDIN_ACCESS_TOKEN": "mock_startup_token",
+      "LINKEDIN_ORG_URN": "mock_startup_urn"
+    }
+  }
+}

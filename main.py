@@ -106,18 +106,38 @@ async def health_check() -> Dict[str, str]:
 
 
 # ---------------------------------------------------------------------------
+# Brands
+# ---------------------------------------------------------------------------
+
+@app.get("/api/brands", tags=["System"])
+async def get_brands() -> Dict[str, Any]:
+    """Return all configured white-label brands."""
+    import json
+    import os
+    if os.path.exists("config/brands.json"):
+        with open("config/brands.json", "r") as f:
+            return json.load(f)
+    return {
+        "munichnlp": {
+            "name": "MunichNLP",
+            "system_prompt": "Fallback",
+            "env_overrides": {}
+        }
+    }
+
+# ---------------------------------------------------------------------------
 # Phase 1 – Crawl
 # ---------------------------------------------------------------------------
 
 
 @app.post("/api/crawl", tags=["Pipeline"], response_model=List[SourceArticle])
-async def trigger_crawl() -> List[SourceArticle]:
+async def trigger_crawl(brand_id: str = Query("munichnlp", description="Brand to crawl for")) -> List[SourceArticle]:
     """Kick off an async feed crawl across all configured sources.
 
     Returns the list of relevant articles that passed the SLM gate.
     """
-    articles = await crawl_all_feeds()
-    logger.info("Crawl returned %d relevant articles.", len(articles))
+    articles = await crawl_all_feeds(brand_id=brand_id)
+    logger.info("Crawl returned %d relevant articles for brand %s.", len(articles), brand_id)
     return articles
 
 
@@ -151,9 +171,10 @@ async def trigger_curation(article: SourceArticle) -> PostDraft:
 @app.get("/api/drafts", tags=["Admin"], response_model=List[PostDraft])
 async def list_drafts(
     state: Optional[DraftState] = Query(None, description="Filter by draft state"),
+    brand_id: Optional[str] = Query(None, description="Filter by brand"),
 ) -> List[PostDraft]:
-    """Fetch all drafts, optionally filtered by lifecycle state."""
-    return await draft_store.list_drafts(state=state)
+    """Fetch all drafts, optionally filtered by lifecycle state and brand."""
+    return await draft_store.list_drafts(state=state, brand_id=brand_id)
 
 
 @app.get("/api/drafts/{draft_id}", tags=["Admin"], response_model=PostDraft)
@@ -274,14 +295,14 @@ async def reject_draft(draft_id: uuid.UUID) -> Dict[str, Any]:
 
 
 @app.post("/api/pipeline/run", tags=["Pipeline"])
-async def run_full_pipeline() -> Dict[str, Any]:
+async def run_full_pipeline(brand_id: str = Query("munichnlp", description="Brand to crawl for")) -> Dict[str, Any]:
     """Execute the full crawl → curate pipeline in one shot.
 
     Drafts are saved with ``pending_review`` state and must still be
     approved via the ``/api/drafts/{id}/action`` endpoint before
     publishing.
     """
-    articles = await crawl_all_feeds()
+    articles = await crawl_all_feeds(brand_id=brand_id)
 
     # Run semantic topic clustering using Gemini
     clusters = await cluster_articles(articles)
@@ -334,6 +355,7 @@ async def run_full_pipeline() -> Dict[str, Any]:
 
             draft = await generate_curated_draft(
                 article_content=article_content,
+                brand_id=brand_id,
                 entities=entities,
                 sources=sources,
             )
@@ -854,7 +876,12 @@ async def admin_dashboard() -> str:
 
 <header>
     <h1>🧠 MunichNLP Agent Dashboard</h1>
-    <span class="badge">Hackathon MVP</span>
+    <div style="display: flex; gap: 1rem; align-items: center;">
+        <select id="brandSelector" onchange="loadDrafts()" style="background: var(--surface2); color: var(--text); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.4rem 0.8rem; font-family: var(--font); font-weight: 600;">
+            <option value="munichnlp">MunichNLP</option>
+        </select>
+        <span class="badge">Hackathon MVP</span>
+    </div>
 </header>
 
 <div class="toolbar">
@@ -908,9 +935,23 @@ function toast(msg, type = 'info') {
     setTimeout(() => el.remove(), 4000);
 }
 
+async function loadBrands() {
+    try {
+        const res = await fetch(API + '/api/brands');
+        const brands = await res.json();
+        const sel = document.getElementById('brandSelector');
+        sel.innerHTML = Object.entries(brands).map(([id, cfg]) => 
+            `<option value="${id}">${cfg.name}</option>`
+        ).join('');
+    } catch (e) {
+        console.error('Failed to load brands', e);
+    }
+}
+
 async function loadDrafts() {
     try {
-        const res = await fetch(API + '/api/drafts');
+        const brandId = document.getElementById('brandSelector').value;
+        const res = await fetch(API + '/api/drafts?brand_id=' + brandId);
         const drafts = await res.json();
         renderDrafts(drafts);
         updateStats(drafts);
@@ -1178,11 +1219,12 @@ async function refineDraft(draftId) {
 }
 
 async function runPipeline() {
+    const brandId = document.getElementById('brandSelector').value;
     const btn = document.getElementById('btn-pipeline');
     btn.innerHTML = '<span class="spinner"></span> Running…';
     btn.disabled = true;
     try {
-        const res = await fetch(API + '/api/pipeline/run', { method: 'POST' });
+        const res = await fetch(API + '/api/pipeline/run?brand_id=' + brandId, { method: 'POST' });
         const data = await res.json();
         toast(`Pipeline done: ${data.articles_crawled} articles → ${data.drafts_created} drafts`, 'success');
         loadDrafts();
@@ -1195,9 +1237,10 @@ async function runPipeline() {
 }
 
 async function triggerCrawl() {
+    const brandId = document.getElementById('brandSelector').value;
     try {
         toast('Crawling feeds…', 'info');
-        const res = await fetch(API + '/api/crawl', { method: 'POST' });
+        const res = await fetch(API + '/api/crawl?brand_id=' + brandId, { method: 'POST' });
         const articles = await res.json();
         toast(`Crawl complete: ${articles.length} relevant articles found.`, 'success');
     } catch (e) {
@@ -1206,7 +1249,7 @@ async function triggerCrawl() {
 }
 
 // Initial load
-loadDrafts();
+loadBrands().then(() => loadDrafts());
 </script>
 </body>
 </html>"""

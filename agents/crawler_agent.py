@@ -184,6 +184,22 @@ def log_pioneer_feedback(text: str, entities: dict, outcome: str = "rejected"):
 # ---------------------------------------------------------------------------
 
 
+async def fetch_with_playwright(url: str) -> str:
+    """Fallback: Fetch page source using Playwright to bypass basic anti-bot."""
+    try:
+        from playwright.async_api import async_playwright
+        logger.info("Triggering Playwright fallback for %s", url)
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            page = await browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+            await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            content = await page.content()
+            await browser.close()
+            return content
+    except Exception as exc:
+        logger.warning("Playwright fallback failed for %s: %s", url, exc)
+        return ""
+
 async def fetch_rss_feed(
     client: httpx.AsyncClient,
     feed_url: str,
@@ -191,15 +207,24 @@ async def fetch_rss_feed(
 ) -> List[Dict[str, Any]]:
     """Fetch and parse an RSS/Atom feed into raw dicts.
 
-    Uses ``feedparser`` for robust XML handling.  Returns an empty list
-    on network or parse failures so the pipeline never stalls.
+    Uses ``feedparser`` for robust XML handling. If httpx gets a 403/block,
+    it falls back to a Playwright headless browser to mimic a human.
     """
     try:
         import feedparser  # lazy import keeps module importable without it
 
-        resp = await client.get(feed_url, timeout=15.0)
-        resp.raise_for_status()
-        parsed = feedparser.parse(resp.text)
+        try:
+            resp = await client.get(feed_url, timeout=15.0)
+            resp.raise_for_status()
+            raw_xml = resp.text
+        except (httpx.HTTPStatusError, httpx.RequestError) as fetch_exc:
+            # If 403 Forbidden or timeout, trigger Playwright fallback
+            logger.warning("HTTP fetch failed (%s), attempting Playwright fallback...", fetch_exc)
+            raw_xml = await fetch_with_playwright(feed_url)
+            if not raw_xml:
+                raise fetch_exc
+
+        parsed = feedparser.parse(raw_xml)
         entries: List[Dict[str, Any]] = []
         for entry in parsed.entries[:25]:  # cap per-feed volume
             entries.append(
@@ -215,8 +240,8 @@ async def fetch_rss_feed(
             )
         logger.info("Parsed %d entries from %s", len(entries), feed_url)
         return entries
-    except (httpx.HTTPError, XMLParseError, Exception) as exc:
-        logger.warning("Feed fetch failed for %s: %s", feed_url, exc)
+    except (XMLParseError, Exception) as exc:
+        logger.warning("Feed fetch completely failed for %s: %s", feed_url, exc)
         return []
 
 
@@ -415,6 +440,7 @@ async def slm_classify_relevance(
 
 
 async def crawl_all_feeds(
+    brand_id: str = "munichnlp",
     feeds: Optional[List[Dict[str, str]]] = None,
 ) -> List[SourceArticle]:
     """Crawl all configured feeds, score, and return relevant articles.
@@ -430,7 +456,7 @@ async def crawl_all_feeds(
 
     # Semantic Deduplication: Fetch recent drafts to prevent spamming
     from db.database import draft_store
-    recent_drafts = await draft_store.list_drafts()
+    recent_drafts = await draft_store.list_drafts(brand_id=brand_id)
     recent_titles_and_tags = " ".join([d.theme_title + " " + " ".join(d.theme_tags) for d in recent_drafts[:20]]).lower()
 
     async with httpx.AsyncClient(
@@ -496,6 +522,7 @@ async def crawl_all_feeds(
                     origin = ContentOrigin.other
 
                 article = SourceArticle(
+                    brand_id=brand_id,
                     origin=origin,
                     url=entry["url"],  # type: ignore[arg-type]
                     title=entry.get("title", "Untitled"),
@@ -511,6 +538,7 @@ async def crawl_all_feeds(
                         continue
                     if not any(str(a.url) == str(page["url"]) for a in articles):
                         tavily_article = SourceArticle(
+                            brand_id=brand_id,
                             origin=ContentOrigin.other,
                             url=page["url"],  # type: ignore[arg-type]
                             title=page["title"],
@@ -556,6 +584,7 @@ async def crawl_all_feeds(
                             continue
 
                         article = SourceArticle(
+                            brand_id=brand_id,
                             origin=ContentOrigin.other,
                             url=url,  # type: ignore[arg-type]
                             title=title,
