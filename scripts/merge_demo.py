@@ -28,4 +28,4 @@ def merge_video_audio(video_path, audio_path, output_path):
 
 if __name__ == "__main__":
     # We will use basic moviepy to merge
-    merge_video_audio("demo_video.webm", "demo_audio.mp3", "munich_nlp_demo.mp4")
+    merge_video_audio("demo_assets/demo_video.webm", "demo_assets/demo_audio.mp3", "demo_assets/munich_nlp_demo.mp4")

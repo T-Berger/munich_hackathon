@@ -310,6 +310,31 @@
         "label": "The Register - AI News",
         "url": "https://www.theregister.com/security/ai/headlines.atom",
         "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Computation and Language",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "The Gradient",
+        "url": "https://thegradient.pub/rss/",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Artificial Intelligence",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
       }
     ],
     "env_overrides": {},

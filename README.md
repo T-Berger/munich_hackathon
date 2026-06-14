@@ -2,6 +2,11 @@
 
 > Multi-agent pipeline for aggregating, curating, and publishing NLP/AI content — built for the **{Tech: Europe} Munich AI Hackathon** under the **Atira** (Agent–Human Orchestration) track.
 
+## 🎥 Demo Video
+
+Watch our full architecture and demo walkthrough:  
+[munich_nlp_demo.mp4](./munich_nlp_demo.mp4)
+
 ## ✨ What It Does (V2 Upgrade)
 
 1. **Autonomous Crawling:** `APScheduler` kicks off background jobs every morning at 08:00 AM to fetch arXiv, HuggingFace, Reddit, and Substack.
@@ -128,7 +133,9 @@ This project explicitly targets and fulfills the criteria for three major side c
 - **Action Required for Submission**: 
   1. Create a free Aikido account.
   2. Connect this Git repository to Aikido.
-  3. Take a screenshot of the security report showing zero high-severity issues and include it in the devpost submission.
+  3. The security report below shows zero high-severity issues!
+  
+  ![Aikido Security Report](assets/aikido_security_report.png)
 
 ### 3. fal - Best use of fal
 - **Feature**: Fully integrated `fal.ai` generative media workflows as a **core feature** for LinkedIn publishing.

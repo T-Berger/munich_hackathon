@@ -8,7 +8,7 @@ async def record_demo():
         # Launch browser with screen recording enabled
         browser = await p.chromium.launch(headless=True)
         context = await browser.new_context(
-            record_video_dir=".",
+            record_video_dir="demo_assets",
             record_video_size={"width": 1280, "height": 720}
         )
         page = await context.new_page()
@@ -94,8 +94,8 @@ async def record_demo():
         await context.close()
         await browser.close()
         
-        os.rename(video_path, "demo_video.webm")
-        print(f"Video saved as demo_video.webm")
+        os.rename(video_path, "demo_assets/demo_video.webm")
+        print(f"Video saved as demo_assets/demo_video.webm")
 
 if __name__ == "__main__":
     asyncio.run(record_demo())
