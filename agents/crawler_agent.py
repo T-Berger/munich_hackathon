@@ -264,7 +264,39 @@ async def fetch_rss_feed(
 
 
 # ---------------------------------------------------------------------------
-# Tavily context grounding
+# YouTube Transcript Ingestion
+# ---------------------------------------------------------------------------
+
+async def fetch_youtube_transcript(video_url: str) -> str:
+    """Fetch the transcript of a YouTube video using youtube-transcript-api."""
+    from youtube_transcript_api import YouTubeTranscriptApi
+    import re
+    import urllib.parse
+    
+    # Extract video ID
+    parsed = urllib.parse.urlparse(video_url)
+    video_id = None
+    if "youtube.com" in parsed.netloc:
+        qs = urllib.parse.parse_qs(parsed.query)
+        video_id = qs.get("v", [None])[0]
+    elif "youtu.be" in parsed.netloc:
+        video_id = parsed.path.lstrip("/")
+        
+    if not video_id:
+        return ""
+        
+    try:
+        transcript = YouTubeTranscriptApi.get_transcript(video_id)
+        # Format as paragraphs
+        text = " ".join([t['text'] for t in transcript])
+        return text
+    except Exception as e:
+        logger.warning("Failed to fetch YouTube transcript for %s: %s", video_id, e)
+        return ""
+
+
+# ---------------------------------------------------------------------------
+# Tavily Context Grounding
 # ---------------------------------------------------------------------------
 
 @retry(wait=wait_exponential(min=2, max=15), stop=stop_after_attempt(3))
