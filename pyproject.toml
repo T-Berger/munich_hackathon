@@ -23,10 +23,13 @@ dependencies = [
     "playwright-stealth>=2.0.3",
     "chromadb>=0.5.0",
     "python-jose[cryptography]>=3.3.0",
-    "tweepy>=4.14.0",
     "slack_sdk>=3.30.0",
     "elevenlabs>=1.4.0",
     "Mastodon.py>=1.8.1",
+    "auth0-server-python>=1.0.0b1,<2",
+    "auth0-fastapi>=1.0.0b7",
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.4.0",
 ]
 
 [project.optional-dependencies]
