@@ -8,9 +8,6 @@ Over the course of this development session, we successfully transformed the ini
 - **Authentication & RBAC:** Secured the Fast API backend with OAuth2/Auth0 JWT token validation, segregating `Admin` and `Editor` roles.
 - **Automated Testing:** Expanded test coverage with `test_main.py` and implemented GitHub Action CI/CD with SonarQube gating.
 
-### Phase 4: Enterprise Tenant Isolation (Completed)
-- **Multi-Tenant Architecture:** Ripped out the monolithic `ai_agent.db`. We implemented a global routing control plane (`global_routing.db`) that provisions and maps requests to fully isolated SQLite databases for each brand/tenant (e.g., `tenant_white_label.db`), guaranteeing zero cross-brand data leakage.
-
 ### Phase 2: AI Enhancements (Completed)
 - **RAG-based Brand Memory:** Deployed a local `chromadb` vector database. The Curator Agent now dynamically queries past drafts for the specific brand and instructs Gemini to avoid repeating recently posted topics.
 - **Citation Verification:** Integrated a secondary validation pass (`verify_links`) that pings extracted source URLs (arXiv, GitHub) to ensure no hallucinatory 404 links are included in the final draft.
@@ -26,6 +23,10 @@ Over the course of this development session, we successfully transformed the ini
 - **Audio Podcasts:** Integrated the `elevenlabs` API to dynamically synthesize MP3 audio podcasts directly from the curated short-form scripts.
 - **Playwright Fallbacks:** Engineered a sophisticated headless browser fallback system. If API keys for platforms are missing or revoked, the system falls back to `async_playwright` to automatically navigate to the platform UI and mimic human-like posting interactions.
 - **Slack & YouTube Ingestion:** Implemented a `/api/slack/events` webhook for team members to drop URLs for immediate processing, and integrated `youtube-transcript-api` to pull and summarize video content natively within the crawler.
+
+### Phase 4: Enterprise Tenant Isolation (Completed)
+*(Note: Architecturally, this was implemented right after Phase 1 to lay the foundation for multi-tenant data storage before layering on AI features.)*
+- **Multi-Tenant Architecture:** Ripped out the monolithic `ai_agent.db`. We implemented a global routing control plane (`global_routing.db`) that provisions and maps requests to fully isolated SQLite databases for each brand/tenant (e.g., `tenant_white_label.db`), guaranteeing zero cross-brand data leakage.
 
 ---
 
