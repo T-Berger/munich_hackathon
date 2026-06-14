@@ -372,7 +372,7 @@ async def tavily_search(
 
 @retry(wait=wait_exponential(min=1, max=10), stop=stop_after_attempt(3))
 async def slm_classify_relevance(
-    title: str, content: str,
+    title: str, content: str, brand_id: str = "default",
 ) -> tuple[float, ExtractedEntities]:
     """Tier-1 SLM gate – classifies relevance and extracts entities.
 
@@ -381,12 +381,14 @@ async def slm_classify_relevance(
     to our high-performance keyword and regex heuristics.
     """
     import re
+    from agents.api_keys import get_brand_api_key
 
     # --- Real Pioneer/Fastino structured entity extraction if configured ───
-    if PIONEER_API_KEY:
+    api_key = get_brand_api_key(brand_id, "PIONEER_API_KEY") or PIONEER_API_KEY
+    if api_key:
         try:
             headers = {
-                "Authorization": f"Bearer {PIONEER_API_KEY}",
+                "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             }
             # Pioneer OpenAI-compatible endpoint
@@ -674,6 +676,6 @@ async def crawl_all_feeds(brand_id: str = "default") -> List[SourceArticle]:
     logger.info(
         "Crawl complete: %d relevant articles from %d feeds.",
         len(articles),
-        len(feeds),
+        len(feeds_to_crawl),
     )
     return articles

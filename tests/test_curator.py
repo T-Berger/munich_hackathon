@@ -38,6 +38,7 @@ async def test_generate_curated_draft_success():
             "Fascinating new approach to multilingual scaling. "
             "Real-world benchmarks included."
         ),
+        "blog_copy": "This is a detailed blog post about multilingual scaling.",
         "theme_tags": ["NLP", "Multilingual", "LLM"],
         "social_appeal_score": 0.85,
         "appeal_feedback": "Great hooks and formatting.",
@@ -48,6 +49,7 @@ async def test_generate_curated_draft_success():
 
     mock_response = MagicMock()
     mock_response.text = json.dumps(gemini_payload)
+    mock_response.parsed = PostDraft(**gemini_payload)
 
     with patch("agents.curator_agent.initialize_gemini_client") as mock_init:
         mock_client = MagicMock()
@@ -89,6 +91,7 @@ async def test_generate_curated_draft_strips_code_fences():
         "summary_short": "Summary.",
         "discord_copy": "Discord text",
         "linkedin_copy": "LinkedIn text",
+        "blog_copy": "Blog text",
         "theme_tags": ["AI"],
         "social_appeal_score": 0.9,
         "appeal_feedback": "Perfect hook.",
@@ -97,6 +100,7 @@ async def test_generate_curated_draft_strips_code_fences():
     fenced = f"```json\n{json.dumps(payload)}\n```"
     mock_response = MagicMock()
     mock_response.text = fenced
+    mock_response.parsed = PostDraft(**payload)
 
     with patch("agents.curator_agent.initialize_gemini_client") as mock_init:
         mock_client = MagicMock()
@@ -209,6 +213,7 @@ async def test_refine_draft_success():
 
     mock_response = MagicMock()
     mock_response.text = json.dumps(refined_payload)
+    mock_response.parsed = PostDraft(**refined_payload)
 
     with patch("agents.curator_agent.initialize_gemini_client") as mock_init:
         mock_client = MagicMock()

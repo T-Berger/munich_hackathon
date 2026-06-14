@@ -106,5 +106,85 @@
       "admin"
     ],
     "env_overrides": {}
+  },
+  "munich_nlp": {
+    "name": "Munich🥨NLP",
+    "theme_color": "#6c63ff",
+    "brand_icon": "🥨",
+    "system_prompt": "You are the AI Curative Editor for this brand.",
+    "seo_pillars": [],
+    "custom_feeds": [],
+    "owners": [
+      "devstar2148"
+    ],
+    "env_overrides": {}
+  },
+  "test_605788": {
+    "name": "Updated Test Brand",
+    "theme_color": "#6c63ff",
+    "brand_icon": "🧠",
+    "system_prompt": "Test",
+    "seo_pillars": [],
+    "custom_feeds": [
+      {
+        "url": "http://test",
+        "label": "test"
+      }
+    ],
+    "owners": [
+      "admin"
+    ],
+    "env_overrides": {}
+  },
+  "test_c459de": {
+    "name": "Updated Test Brand",
+    "theme_color": "#6c63ff",
+    "brand_icon": "🧠",
+    "system_prompt": "Test",
+    "seo_pillars": [],
+    "custom_feeds": [
+      {
+        "url": "http://test",
+        "label": "test"
+      }
+    ],
+    "owners": [
+      "admin"
+    ],
+    "env_overrides": {}
+  },
+  "test_472a0f": {
+    "name": "Updated Test Brand",
+    "theme_color": "#6c63ff",
+    "brand_icon": "🧠",
+    "system_prompt": "Test",
+    "seo_pillars": [],
+    "custom_feeds": [
+      {
+        "url": "http://test",
+        "label": "test"
+      }
+    ],
+    "owners": [
+      "admin"
+    ],
+    "env_overrides": {}
+  },
+  "test_f43738": {
+    "name": "Updated Test Brand",
+    "theme_color": "#6c63ff",
+    "brand_icon": "🧠",
+    "system_prompt": "Test",
+    "seo_pillars": [],
+    "custom_feeds": [
+      {
+        "url": "http://test",
+        "label": "test"
+      }
+    ],
+    "owners": [
+      "admin"
+    ],
+    "env_overrides": {}
   }
 }

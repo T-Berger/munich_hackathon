@@ -60,11 +60,13 @@ SYSTEM_INSTRUCTION = _PROMPTS["SYSTEM_INSTRUCTION"]
 # ---------------------------------------------------------------------------
 
 
-def initialize_gemini_client() -> Any:
+def initialize_gemini_client(brand_id: str = "default") -> Any:
     """Create and return a ``google.genai.Client`` configured for the API."""
-    if not GEMINI_API_KEY:
+    from agents.api_keys import get_brand_api_key
+    api_key = get_brand_api_key(brand_id, "GEMINI_API_KEY") or GEMINI_API_KEY
+    if not api_key:
         raise RuntimeError("GEMINI_API_KEY environment variable is not set.")
-    return genai.Client(api_key=GEMINI_API_KEY)
+    return genai.Client(api_key=api_key)
 
 
 async def verify_links(urls: List[str]) -> List[str]:
@@ -82,7 +84,7 @@ async def verify_links(urls: List[str]) -> List[str]:
 
 
 async def generate_cover_image(
-    theme_title: str, theme_tags: List[str]
+    theme_title: str, theme_tags: List[str], brand_id: str = "default"
 ) -> Optional[str]:
     """Generate a banner artwork using fal.ai, with a robust fallback."""
     fallback_images = [
@@ -97,7 +99,8 @@ async def generate_cover_image(
     hash_val = int(hashlib.md5(theme_title.encode("utf-8")).hexdigest(), 16)
     fallback_image = fallback_images[hash_val % len(fallback_images)]
 
-    fal_key = os.getenv("FAL_KEY")
+    from agents.api_keys import get_brand_api_key
+    fal_key = get_brand_api_key(brand_id, "FAL_KEY") or os.getenv("FAL_KEY")
     if not fal_key:
         return fallback_image
 
@@ -118,6 +121,39 @@ async def generate_cover_image(
     except Exception:
         pass
     return fallback_image
+
+async def generate_video(
+    theme_title: str, theme_tags: List[str], brand_id: str = "default", image_url: str = None
+) -> Optional[str]:
+    """Generate a short video using fal.ai (Kling or Minimax) for Reels/Shorts."""
+    from agents.api_keys import get_brand_api_key
+    import os
+    import logging
+    fal_key = get_brand_api_key(brand_id, "FAL_KEY") or os.getenv("FAL_KEY")
+    if not fal_key:
+        return None
+
+    os.environ["FAL_KEY"] = fal_key
+    prompt = (
+        f"A cinematic, high quality 3D animation representing: {theme_title}. "
+        f"Tags: {', '.join(theme_tags)}. Trending on ArtStation, 4k resolution, smooth motion."
+    )
+
+    try:
+        # Use Kling Video via fal.ai
+        arguments = {"prompt": prompt, "duration": "5", "aspect_ratio": "9:16"}
+        if image_url and not image_url.startswith("http://localhost"):
+            arguments["image_url"] = image_url
+            
+        result = await fal_client.subscribe_async(
+            "fal-ai/kling-video/v1/standard/text-to-video",
+            arguments=arguments,
+        )
+        if result and "video" in result and "url" in result["video"]:
+            return result["video"]["url"]
+    except Exception as e:
+        logging.getLogger(__name__).warning("Video generation failed: %s", e)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +201,7 @@ async def generate_curated_draft(
     selected_track = random.choice(TRACKS)
     selected_vibe = random.choice(VIBES)
 
-    client = initialize_gemini_client()
+    client = initialize_gemini_client(brand_id)
 
     entity_block = ""
     if entities:
@@ -245,19 +281,15 @@ async def generate_curated_draft(
         except Exception as e:
             logger.warning("RAG Memory update failed: %s", e)
 
-    source_image = next((a.image_url for a in articles if a.image_url), None)
-    if source_image:
-        draft.cover_image_url = str(source_image)
-    else:
-        cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
-        if cover_url:
-            draft.cover_image_url = cover_url
+    cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags, brand_id=brand_id)
+    if cover_url:
+        draft.cover_image_url = cover_url
 
     return draft
 
 async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[bool, str]:
     """Strict secondary LLM validation pass to catch hallucinated metrics or claims."""
-    client = initialize_gemini_client()
+    client = initialize_gemini_client(draft.brand_id)
     fact_check_prompt = (
         f"Compare the following generated draft summary against the original source text.\n"
         f"If the draft contains ANY hallucinated facts, metrics, or claims not present in the source, reply with 'FAIL: <reason>'.\n"
@@ -282,7 +314,7 @@ async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[b
 
 async def evaluate_draft_with_judges(draft: PostDraft, brand_id: str) -> PostDraft:
     """Run a multi-agent judge panel to critically score the draft on SEO, Tone, and Engagement."""
-    client = initialize_gemini_client()
+    client = initialize_gemini_client(brand_id)
     
     prompt = _PROMPTS["EVALUATE_DRAFT"].format(
         discord_copy=draft.discord_copy,
@@ -372,14 +404,14 @@ async def curate_articles(
     return drafts
 
 
-async def cluster_articles(articles: List[SourceArticle]) -> List[List[SourceArticle]]:
+async def cluster_articles(articles: List[SourceArticle], brand_id: str = "default") -> List[List[SourceArticle]]:
     """Cluster articles into semantic groups using Gemini."""
     if not articles:
         return []
     if len(articles) == 1:
         return [[articles[0]]]
 
-    client = initialize_gemini_client()
+    client = initialize_gemini_client(brand_id)
 
     # List articles with indices
     article_list_text = ""
@@ -444,6 +476,8 @@ async def refine_draft_with_instruction(
 
     refine_instruction = _PROMPTS["REFINE_INSTRUCTION"].format(
         instruction=instruction,
+        theme_title=draft.theme_title,
+        summary_short=draft.summary_short,
         discord_copy=draft.discord_copy,
         linkedin_copy=draft.linkedin_copy,
         blog_copy=draft.blog_copy

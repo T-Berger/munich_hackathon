@@ -1594,7 +1594,7 @@ requires-dist = [
     { name = "apscheduler", specifier = ">=3.11.2" },
     { name = "auth0-fastapi", specifier = ">=1.0.0b7" },
     { name = "auth0-server-python", specifier = ">=1.0.0b1,<2" },
-    { name = "chromadb", specifier = ">=0.5.0" },
+    { name = "chromadb", specifier = ">=0.6.0" },
     { name = "elevenlabs", specifier = ">=1.4.0" },
     { name = "fal-client", specifier = ">=0.4.0" },
     { name = "fastapi", specifier = ">=0.111.0" },

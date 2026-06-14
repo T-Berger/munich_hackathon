@@ -652,6 +652,35 @@
                 <button class="btn-secondary" onclick="addFeedSource()">Add Source</button>
             </div>
         </div>
+        <div class="form-group">
+            <label>Brand API Keys (Overrides)</label>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; background: var(--surface2); padding: 1rem; border-radius: var(--radius);">
+                <div>
+                    <label style="font-size: 0.75rem;">GEMINI_API_KEY</label>
+                    <input type="password" id="edit-api-gemini" placeholder="Optional override">
+                </div>
+                <div>
+                    <label style="font-size: 0.75rem;">FAL_KEY (Video)</label>
+                    <input type="password" id="edit-api-fal" placeholder="Optional override">
+                </div>
+                <div>
+                    <label style="font-size: 0.75rem;">TWITTER_API_KEY</label>
+                    <input type="password" id="edit-api-twitter" placeholder="Optional override">
+                </div>
+                <div>
+                    <label style="font-size: 0.75rem;">MASTODON_ACCESS_TOKEN</label>
+                    <input type="password" id="edit-api-mastodon" placeholder="Optional override">
+                </div>
+                <div>
+                    <label style="font-size: 0.75rem;">DISCORD_WEBHOOK_URL</label>
+                    <input type="url" id="edit-api-discord" placeholder="Optional override">
+                </div>
+                <div>
+                    <label style="font-size: 0.75rem;">LINKEDIN_ACCESS_TOKEN</label>
+                    <input type="password" id="edit-api-linkedin" placeholder="Optional override">
+                </div>
+            </div>
+        </div>
         <div class="modal-actions">
             <button class="btn-secondary" onclick="closeBrandSettings()">Cancel</button>
             <button class="btn-primary" onclick="saveBrandSettings()">Save Changes</button>
@@ -710,9 +739,10 @@ async function loadBrands() {
         const res = await fetch(API + '/api/brands');
         allBrands = await res.json();
         const sel = document.getElementById('brandSelector');
-        sel.innerHTML = Object.entries(allBrands).map(([id, cfg]) => 
-            `<option value="${id}">${cfg.brand_icon || '🧠'} ${cfg.name}</option>`
-        ).join('');
+        sel.replaceChildren();
+        sel.insertAdjacentHTML('beforeend', Object.entries(allBrands).map(([id, cfg]) => 
+            `<option value="${esc(id)}">${esc(cfg.brand_icon || '🧠')} ${esc(cfg.name)}</option>`
+        ).join(''));
         applyBrandTheme();
     } catch (e) {
         console.error('Failed to load brands', e);
@@ -771,14 +801,16 @@ function updateStats(drafts) {
 function renderDrafts(drafts) {
     const container = document.getElementById('drafts-container');
     if (!drafts.length) {
-        container.innerHTML = `
+        container.replaceChildren();
+        container.insertAdjacentHTML('beforeend', `
             <div class="empty-state">
                 <div class="icon">📭</div>
                 <p>No drafts yet. Hit <strong>Run Full Pipeline</strong> to start.</p>
-            </div>`;
+            </div>`);
         return;
     }
-    container.innerHTML = drafts.map(d => `
+    container.replaceChildren();
+    container.insertAdjacentHTML('beforeend', drafts.map(d => `
         <div class="draft-card ${d.state === 'pending_review' ? 'pending' : d.state}">
             <div class="draft-header">
                 <div class="draft-title">${esc(d.theme_title)}</div>
@@ -824,6 +856,13 @@ function renderDrafts(drafts) {
                         <div class="video-icon">↗️</div>
                     </div>
                 </div>
+                ${!d.generated_video_url && d.state === 'pending_review' ? `
+                    <div style="margin-top: 1rem;">
+                        <button class="btn-secondary" onclick="generateVideo('${d.draft_id}')" id="btn-video-${d.draft_id}" style="width: 100%; border: 1px solid var(--accent); color: var(--accent);">
+                            ✨ Generate Video with Fal.ai
+                        </button>
+                    </div>
+                ` : ''}
             </div>
             ` : ''}
 
@@ -1031,6 +1070,32 @@ async function refineDraft(draftId) {
     }
 }
 
+async function generateVideo(draftId) {
+    const btnEl = document.getElementById('btn-video-' + draftId);
+    if (!btnEl) return;
+    
+    btnEl.innerHTML = '<span class="spinner"></span> Generating Video... (Takes 30-60s)';
+    btnEl.disabled = true;
+
+    try {
+        const res = await fetch(API + `/api/drafts/${draftId}/generate-video`, { method: 'POST' });
+        if (res.status === 401) {
+            toast('Session expired', 'error');
+            setTimeout(() => window.location.href = '/login', 2000);
+            return;
+        }
+        if (!res.ok) {
+            throw new Error(await res.text());
+        }
+        toast('Video generated successfully!', 'success');
+        loadDrafts(); // reload to show the new video UI
+    } catch (e) {
+        toast('Video generation failed: ' + e.message, 'error');
+        btnEl.innerHTML = '✨ Generate Video with Fal.ai';
+        btnEl.disabled = false;
+    }
+}
+
 async function runPipeline() {
     const brandId = document.getElementById('brandSelector').value;
     const btn = document.getElementById('btn-pipeline');
@@ -1116,6 +1181,14 @@ async function openBrandSettings() {
         document.getElementById('edit-brand-prompt').value = brand.system_prompt || '';
         document.getElementById('edit-brand-seo').value = (brand.seo_pillars || []).join(', ');
         
+        const env = brand.env_overrides || {};
+        document.getElementById('edit-api-gemini').value = env.GEMINI_API_KEY || '';
+        document.getElementById('edit-api-fal').value = env.FAL_KEY || '';
+        document.getElementById('edit-api-twitter').value = env.TWITTER_API_KEY || '';
+        document.getElementById('edit-api-mastodon').value = env.MASTODON_ACCESS_TOKEN || '';
+        document.getElementById('edit-api-discord').value = env.DISCORD_WEBHOOK_URL || '';
+        document.getElementById('edit-api-linkedin').value = env.LINKEDIN_ACCESS_TOKEN || '';
+        
         currentFeeds = [...(brand.custom_feeds || [])];
         renderFeeds();
         
@@ -1137,8 +1210,21 @@ async function saveBrandSettings() {
         brand_icon: document.getElementById('edit-brand-icon').value.trim(),
         system_prompt: document.getElementById('edit-brand-prompt').value.trim(),
         seo_pillars: document.getElementById('edit-brand-seo').value.split(',').map(s=>s.trim()).filter(Boolean),
-        custom_feeds: currentFeeds
+        custom_feeds: currentFeeds,
+        env_overrides: {
+            GEMINI_API_KEY: document.getElementById('edit-api-gemini').value.trim(),
+            FAL_KEY: document.getElementById('edit-api-fal').value.trim(),
+            TWITTER_API_KEY: document.getElementById('edit-api-twitter').value.trim(),
+            MASTODON_ACCESS_TOKEN: document.getElementById('edit-api-mastodon').value.trim(),
+            DISCORD_WEBHOOK_URL: document.getElementById('edit-api-discord').value.trim(),
+            LINKEDIN_ACCESS_TOKEN: document.getElementById('edit-api-linkedin').value.trim()
+        }
     };
+    
+    // Clean up empty API keys to fallback to env vars
+    for (const k in payload.env_overrides) {
+        if (!payload.env_overrides[k]) delete payload.env_overrides[k];
+    }
     
     try {
         const res = await fetch(API + '/api/brands/' + brandId, {

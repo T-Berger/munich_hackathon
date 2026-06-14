@@ -174,12 +174,25 @@ async def get_brands(user: dict = Depends(verify_token)) -> Dict[str, Any]:
         with open("config/brands.json", "r", encoding="utf-8") as f:
             brands = json.load(f)
             
-    # Filter brands by owner
+    # Filter brands by owner, but always include 'munichnlp' if it exists in the config
     user_brands = {}
     for bid, bdata in brands.items():
         owners = bdata.get("owners", [])
-        if not owners or username in owners:
+        if bid == "munich_nlp" or bid == "munichnlp" or not owners or username in owners:
             user_brands[bid] = bdata
+            
+    # Hard fallback just in case munichnlp isn't even in the config file yet
+    if "munichnlp" not in user_brands and "munich_nlp" not in user_brands:
+        user_brands["munichnlp"] = {
+            "name": "MunichNLP",
+            "theme_color": "#7c3aed",
+            "brand_icon": "🧠",
+            "system_prompt": "You are the AI Curative Editor for MunichNLP.",
+            "seo_pillars": ["Open Source AI"],
+            "custom_feeds": [],
+            "owners": ["admin"],
+            "env_overrides": {}
+        }
     return user_brands
 
 # ---------------------------------------------------------------------------
@@ -281,6 +294,23 @@ async def refine_draft_endpoint(draft_id: uuid.UUID, req: RefinementRequest, use
     except Exception as e:
         logger.error("Failed to refine draft %s: %s", draft_id, e)
         raise HTTPException(status_code=500, detail=f"Refinement failed: {str(e)}")
+@app.post("/api/drafts/{draft_id}/generate-video", tags=["Media"])
+async def trigger_video_generation(draft_id: uuid.UUID, user: dict = Depends(require_editor)) -> PostDraft:
+    """Generate a fal.ai video for the draft on-demand."""
+    draft = await draft_store.get_draft(draft_id)
+    if draft is None:
+        raise HTTPException(status_code=404, detail="Draft not found")
+        
+    from agents.curator_agent import generate_video
+    try:
+        video_url = await generate_video(draft.theme_title, draft.theme_tags, brand_id=draft.brand_id, image_url=str(draft.cover_image_url) if draft.cover_image_url else None)
+        if video_url:
+            draft = draft.model_copy(update={"generated_video_url": video_url})
+            await draft_store.save_draft(draft)
+        return draft
+    except Exception as e:
+        logger.error("Failed to generate video for draft %s: %s", draft_id, e)
+        raise HTTPException(status_code=500, detail=f"Video generation failed: {str(e)}")
 
 
 @app.post(
@@ -364,42 +394,44 @@ async def run_full_pipeline(brand_id: str = Query("default", description="Brand 
     articles = await crawl_all_feeds(brand_id=brand_id)
 
     # Run semantic topic clustering using Gemini
-    clusters = await cluster_articles(articles)
+    clusters = await cluster_articles(articles, brand_id=brand_id)
     logger.info("Clustered %d articles into %d topics.", len(articles), len(clusters))
 
     drafts_created: List[Dict[str, str]] = []
 
-    for cluster in clusters:
+    async def process_cluster(cluster):
         if not cluster:
-            continue
+            return None
         try:
             if len(cluster) == 1:
                 article = cluster[0]
                 article_content = article.content_raw
                 sources = [str(article.url)]
                 _score, entities = await slm_classify_relevance(
-                    article.title, article.content_raw
+                    article.title, article.content_raw, brand_id=brand_id
                 )
             else:
                 titles = " & ".join(a.title for a in cluster)
-                logger.info(
-                    "Curating topic group of %d articles: %s", len(cluster), titles
-                )
+                logger.info("Curating topic group of %d articles: %s", len(cluster), titles)
                 article_content = "\n\n---\n\n".join(
                     f"Title: {a.title}\nSource: {a.url}\nContent: {a.content_raw}"
                     for a in cluster
                 )
                 sources = list(set(str(a.url) for a in cluster))
 
-                # Merge entities from all articles in the cluster
                 from schemas.pydantic_models import ExtractedEntities
 
                 merged_arxiv = []
                 merged_github = []
                 merged_speakers = []
                 merged_keywords = []
-                for a in cluster:
-                    _score, a_ent = await slm_classify_relevance(a.title, a.content_raw)
+                
+                import asyncio
+                async def fetch_entities(a):
+                    return await slm_classify_relevance(a.title, a.content_raw, brand_id=brand_id)
+                
+                entity_results = await asyncio.gather(*(fetch_entities(a) for a in cluster))
+                for _s, a_ent in entity_results:
                     merged_arxiv.extend(a_ent.arxiv_ids)
                     merged_github.extend(a_ent.github_urls)
                     merged_speakers.extend(a_ent.speaker_names)
@@ -419,15 +451,20 @@ async def run_full_pipeline(brand_id: str = Query("default", description="Brand 
                 sources=sources,
             )
             await draft_store.save_draft(draft)
-            drafts_created.append(
-                {
-                    "draft_id": str(draft.draft_id),
-                    "theme_title": draft.theme_title,
-                }
-            )
+            return {
+                "draft_id": str(draft.draft_id),
+                "theme_title": draft.theme_title,
+            }
         except Exception as exc:
             group_titles = " / ".join(a.title for a in cluster)
             logger.error("Pipeline step failed for group [%s]: %s", group_titles, exc)
+            return None
+
+    import asyncio
+    results = await asyncio.gather(*(process_cluster(c) for c in clusters))
+    for res in results:
+        if res:
+            drafts_created.append(res)
 
     return {
         "articles_crawled": len(articles),
@@ -462,7 +499,7 @@ async def create_brand(payload: dict, user: dict = Depends(require_admin)) -> di
         "seo_pillars": payload.get("seo_pillars", []),
         "custom_feeds": payload.get("custom_feeds", []),
         "owners": payload.get("owners", [user.get("sub", "admin")]),
-        "env_overrides": {}
+        "env_overrides": payload.get("env_overrides", {})
     }
     
     with open("config/brands.json", "w", encoding="utf-8") as f:
@@ -493,6 +530,8 @@ async def update_brand(brand_id: str, payload: dict, user: dict = Depends(requir
     brands[brand_id]["custom_feeds"] = payload.get("custom_feeds", brands[brand_id].get("custom_feeds", []))
     if "owners" in payload:
         brands[brand_id]["owners"] = payload["owners"]
+    if "env_overrides" in payload:
+        brands[brand_id]["env_overrides"] = payload["env_overrides"]
     
     with open("config/brands.json", "w", encoding="utf-8") as f:
         json.dump(brands, f, indent=2, ensure_ascii=False)

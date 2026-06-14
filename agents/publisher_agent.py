@@ -33,8 +33,16 @@ import json
 def get_brand_env(brand_id: str, key: str, default: str) -> str:
     """Load an environment variable, preferring brand-specific overrides."""
     try:
-        if os.path.exists("config/brands.json"):
-            with open("config/brands.json", "r") as f:
+        import pathlib
+        base_dir = pathlib.Path(__file__).parent.parent
+        config_path = (base_dir / "config" / "brands.json").resolve()
+        
+        # Security: Ensure path is within expected directory to prevent traversal
+        if not str(config_path).startswith(str(base_dir)):
+            return default
+            
+        if config_path.exists():
+            with open(config_path, "r", encoding="utf-8") as f:
                 brands = json.load(f)
                 if brand_id in brands and "env_overrides" in brands[brand_id]:
                     val = brands[brand_id]["env_overrides"].get(key)
@@ -336,9 +344,16 @@ async def publish_to_newsletter(draft: PostDraft) -> Dict[str, Any]:
 
     # Simulate saving to disk as the "sent" newsletter
     try:
-        with open(f"newsletter_{draft.draft_id}.html", "w", encoding="utf-8") as f:
+        import pathlib
+        base_dir = pathlib.Path.cwd()
+        safe_filename = "".join(c for c in str(draft.draft_id) if c.isalnum() or c in ('-', '_'))
+        out_path = (base_dir / f"newsletter_{safe_filename}.html").resolve()
+        if not str(out_path).startswith(str(base_dir)):
+            raise ValueError("Invalid path traversal attempted")
+            
+        with open(out_path, "w", encoding="utf-8") as f:
             f.write(html_template)
-        logger.info("Newsletter HTML generated successfully for %s", draft.draft_id)
+        logger.info("Newsletter HTML generated successfully for %s", safe_filename)
         return {"success": True, "file": f"newsletter_{draft.draft_id}.html"}
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -388,7 +403,7 @@ async def publish_to_mastodon(draft: PostDraft) -> Dict[str, Any]:
     from mastodon import Mastodon
     import os
     
-    access_token = os.getenv("MASTODON_ACCESS_TOKEN")
+    access_token = get_brand_env(draft.brand_id, "MASTODON_ACCESS_TOKEN", os.getenv("MASTODON_ACCESS_TOKEN", ""))
     api_base_url = os.getenv("MASTODON_API_BASE_URL", "https://mastodon.social")
     
     text = draft.discord_copy[:500]
@@ -413,9 +428,9 @@ async def generate_video_avatar(draft: PostDraft) -> Dict[str, Any]:
     import logging
     logger = logging.getLogger(__name__)
     
-    google_key = os.getenv("GEMINI_API_KEY")
-    heygen_key = os.getenv("HEYGEN_API_KEY")
-    fal_key = os.getenv("FAL_KEY")
+    google_key = get_brand_env(draft.brand_id, "GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+    heygen_key = get_brand_env(draft.brand_id, "HEYGEN_API_KEY", os.getenv("HEYGEN_API_KEY", ""))
+    fal_key = get_brand_env(draft.brand_id, "FAL_KEY", os.getenv("FAL_KEY", ""))
     
     if not draft.short_video_script:
         return {"success": False, "error": "No short video script available."}
@@ -467,8 +482,8 @@ async def publish_to_podcast(draft: PostDraft) -> Dict[str, Any]:
     import logging
     logger = logging.getLogger(__name__)
     
-    google_key = os.getenv("GEMINI_API_KEY")
-    elevenlabs_key = os.getenv("ELEVENLABS_API_KEY")
+    google_key = get_brand_env(draft.brand_id, "GEMINI_API_KEY", os.getenv("GEMINI_API_KEY", ""))
+    elevenlabs_key = get_brand_env(draft.brand_id, "ELEVENLABS_API_KEY", os.getenv("ELEVENLABS_API_KEY", ""))
     
     script_text = f"Welcome to the digest. Today's theme is: {draft.theme_title}. "
     script_text += " ".join(draft.short_video_script)

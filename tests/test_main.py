@@ -61,6 +61,7 @@ async def test_manual_media_override(async_client):
         draft_id=draft_id,
         brand_id="default",
         theme_title="Test",
+        summary_short="Test",
         discord_copy="Test",
         linkedin_copy="Test",
         blog_copy="Test",
@@ -71,9 +72,11 @@ async def test_manual_media_override(async_client):
     
     action_payload = {
         "draft_id": str(draft_id),
-        "status": "approved",
-        "feedback": "LGTM",
-        "media_url_override": "https://example.com/video.mp4"
+        "brand_id": "default",
+        "approver_username": "admin",
+        "approved": True,
+        "feedback_notes": "LGTM",
+        "edited_cover_image_url": "https://example.com/video.mp4"
     }
     # This will trigger dispatch_approved_draft in background
     response = await async_client.post(f"/api/drafts/{draft_id}/action", json=action_payload)
@@ -88,6 +91,7 @@ async def test_interactive_refinement(async_client):
         draft_id=draft_id,
         brand_id="default",
         theme_title="Test",
+        summary_short="Test",
         discord_copy="Test",
         linkedin_copy="Test",
         blog_copy="Test",
