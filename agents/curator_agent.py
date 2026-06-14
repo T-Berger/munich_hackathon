@@ -171,7 +171,24 @@ async def generate_curated_draft(
     sources: Optional[List[str]] = None,
     previous_feedback: str = "",
 ) -> PostDraft:
-    """Generate a curated ``PostDraft`` from raw article content."""
+    """Generate a curated ``PostDraft`` from raw article content.
+    
+    Parameters
+    ----------
+    article_content:
+        The pre-filtered, relevance-scored text body (may include
+        Tavily-grounded context appended by the crawler).
+    entities:
+        Optional extracted entities from the SLM gate (arXiv IDs,
+        GitHub URLs, keywords).
+    sources:
+        Optional list of original source URLs to embed in the draft.
+
+    Returns
+    -------
+    PostDraft
+        A validated Pydantic model ready for human review.
+    """
     import random
     
     TRACKS = [
