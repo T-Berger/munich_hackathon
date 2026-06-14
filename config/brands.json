@@ -285,6 +285,31 @@
         "label": "arXiv: Artificial Intelligence (cs.AI)",
         "url": "https://arxiv.org/rss/cs.AI",
         "origin": "AI Discovered"
+      },
+      {
+        "label": "arXiv - Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - r/LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "arXiv - Artificial Intelligence (cs.AI)",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "The Register - AI News",
+        "url": "https://www.theregister.com/security/ai/headlines.atom",
+        "origin": "AI Discovered"
       }
     ],
     "env_overrides": {},

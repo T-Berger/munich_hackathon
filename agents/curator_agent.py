@@ -126,6 +126,12 @@ async def generate_video(
     theme_title: str, theme_tags: List[str], brand_id: str = "default", image_url: str = None
 ) -> Optional[str]:
     """Generate a short video using fal.ai (Kling or Minimax) for Reels/Shorts."""
+    from demo_mocks import is_demo_mode
+    if is_demo_mode():
+        import asyncio
+        await asyncio.sleep(2)
+        return "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4"
+
     from agents.api_keys import get_brand_api_key
     import os
     import logging
