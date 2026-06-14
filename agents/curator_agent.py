@@ -163,6 +163,7 @@ async def generate_curated_draft(
     entities: Optional[ExtractedEntities] = None,
     *,
     sources: Optional[List[str]] = None,
+    previous_feedback: str = "",
 ) -> PostDraft:
     """Generate a curated ``PostDraft`` from raw article content.
 
@@ -242,6 +243,8 @@ async def generate_curated_draft(
         f"---\n{article_content}\n---"
         f"{entity_block}"
     )
+    if previous_feedback:
+        user_prompt += f"\n\n**IMPORTANT PREVIOUS FEEDBACK TO FIX:**\n{previous_feedback}"
 
     logger.info("Sending curation request to %s for brand %s …", GEMINI_MODEL, brand_id)
 
@@ -295,15 +298,25 @@ async def generate_curated_draft(
         short_video_script=payload.get("short_video_script"),
     )
 
-    # --- FACT CHECKING LOOP ---
+    # Attempt to generate a cover image
+    cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
+    if cover_url:
+        draft.cover_image_url = cover_url
+
+    logger.info("Draft generated: %s [%s]", draft.theme_title, draft.draft_id)
+    return draft
+
+async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[bool, str]:
+    """Strict secondary LLM validation pass to catch hallucinated metrics or claims."""
     client = initialize_gemini_client()
     fact_check_prompt = (
         f"You are a strict AI Fact-Checker.\n"
         f"Compare the following generated draft summary against the original source text.\n"
         f"If the draft contains ANY hallucinated facts, metrics, or claims not present in the source, reply with 'FAIL: <reason>'.\n"
         f"If the draft is entirely factual based on the source, reply with 'PASS'.\n\n"
-        f"**Original Source:**\n{article_content}\n\n"
+        f"**Original Source:**\n{original_content}\n\n"
         f"**Draft Summary:**\n{draft.summary_short}\n"
+        f"**Draft Copies:**\n{draft.discord_copy}\n{draft.linkedin_copy}"
     )
     fc_resp = client.models.generate_content(
         model=GEMINI_MODEL,
@@ -311,18 +324,10 @@ async def generate_curated_draft(
         config={"temperature": 0.0, "max_output_tokens": 256}
     )
     if "FAIL" in fc_resp.text.upper():
-        logger.warning(f"Fact-check failed! Reason: {fc_resp.text.strip()}")
-        # We append the failure reason and recursively try once more.
-        # To avoid infinite loops, we just throw an exception which Tenacity will catch and retry!
-        raise ValueError(f"Draft hallucinated facts: {fc_resp.text.strip()}")
-
-    # Attempt to generate a cover image
-    cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
-    if cover_url:
-        draft.cover_image_url = cover_url
-
-    logger.info("Draft generated & fact-checked: %s [%s]", draft.theme_title, draft.draft_id)
-    return draft
+        reason = fc_resp.text.strip()
+        logger.warning(f"Fact-check failed! Reason: {reason}")
+        return False, reason
+    return True, "Passed."
 
 
 # ---------------------------------------------------------------------------
@@ -404,14 +409,41 @@ async def curate_articles(
     drafts: List[PostDraft] = []
     for item in articles_content:
         try:
-            draft = await generate_curated_draft(
-                article_content=item["content"],
-                brand_id=brand_id,
-                entities=item.get("entities"),
-                sources=item.get("sources"),
-            )
-            draft = await evaluate_draft_with_judges(draft, brand_id)
-            drafts.append(draft)
+            draft = None
+            feedback = ""
+            max_retries = 3
+            
+            for attempt in range(max_retries):
+                draft = await generate_curated_draft(
+                    article_content=item["content"],
+                    brand_id=brand_id,
+                    entities=item.get("entities"),
+                    sources=item.get("sources"),
+                    previous_feedback=feedback
+                )
+                
+                # 1. Strict Fact Check
+                passed_facts, reason = await verify_draft_facts(draft, item["content"])
+                if not passed_facts:
+                    feedback = f"FACT CHECK FAILED: {reason}. Please rewrite completely to adhere strictly to the source text."
+                    logger.warning(f"Draft failed facts on attempt {attempt+1}. Retrying...")
+                    continue
+                
+                # 2. Multi-Agent Quality Check
+                draft = await evaluate_draft_with_judges(draft, brand_id)
+                if draft.social_appeal_score < 0.7:
+                    feedback = f"QUALITY SCORE TOO LOW ({draft.social_appeal_score}). JUDGE FEEDBACK: {draft.appeal_feedback}. Rewrite to fix these issues."
+                    logger.warning(f"Draft failed quality on attempt {attempt+1}. Retrying...")
+                    continue
+                
+                # Passed both checks
+                break
+                
+            if draft:
+                if draft.social_appeal_score < 0.7 or not passed_facts:
+                    logger.warning("Draft failed all retries. Saving anyway but requires heavy human review.")
+                    draft.appeal_feedback = "WARNING: Failed automated quality/fact checks. " + draft.appeal_feedback
+                drafts.append(draft)
         except Exception as exc:
             logger.error("Curation failed for an article: %s", exc)
     return drafts

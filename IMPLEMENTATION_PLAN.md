@@ -136,3 +136,10 @@ uv run ruff check .
 # Execute the test runner
 uv run pytest
 ```
+
+
+## Phase 6: V6 Strict Rewrite Loop & Brand Registration
+1. Introduced erify_draft_facts as a strict secondary LLM validation pass.
+2. Configured a 3x rewrite loop if facts fail or if Multi-Agent quality judges score < 0.7.
+3. Added dynamic Brand Sign-up via POST /api/brands and front-end modals.
+4. Restored munichnlp as explicitly the first default user tenant in rands.json.

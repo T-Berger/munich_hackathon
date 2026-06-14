@@ -377,6 +377,36 @@ async def run_full_pipeline(brand_id: str = Query("default", description="Brand 
     }
 
 
+@app.post("/api/brands", tags=["Brands"])
+async def create_brand(payload: dict) -> dict:
+    """Register a new brand on the fly."""
+    if not os.path.exists("config/brands.json"):
+        brands = {}
+    else:
+        with open("config/brands.json", "r") as f:
+            brands = json.load(f)
+            
+    brand_id = payload.get("id", "").strip().lower().replace(" ", "_")
+    if not brand_id:
+        raise HTTPException(status_code=400, detail="Brand ID is required")
+        
+    if brand_id in brands:
+        raise HTTPException(status_code=400, detail="Brand already exists")
+        
+    brands[brand_id] = {
+        "name": payload.get("name", "New Brand"),
+        "system_prompt": payload.get("system_prompt", "You are the AI Curative Editor for this brand."),
+        "seo_pillars": payload.get("seo_pillars", []),
+        "custom_feeds": payload.get("custom_feeds", []),
+        "env_overrides": {}
+    }
+    
+    with open("config/brands.json", "w") as f:
+        json.dump(brands, f, indent=2)
+        
+    return {"status": "ok", "brand_id": brand_id, "brand": brands[brand_id]}
+
+
 @app.put("/api/brands/{brand_id}", tags=["Brands"])
 async def update_brand(brand_id: str, payload: dict) -> dict:
     """Update brand settings in config/brands.json."""
@@ -936,8 +966,8 @@ async def admin_dashboard() -> str:
     <h1>🧠 AI Agent Dashboard</h1>
     <div style="display: flex; gap: 1rem; align-items: center;">
         <select id="brandSelector" onchange="loadDrafts()" style="background: var(--surface2); color: var(--text); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.4rem 0.8rem; font-family: var(--font); font-weight: 600;">
-            <option value="default">Default Brand</option>
         </select>
+        <button class="btn-secondary" onclick="openNewBrandModal()" style="padding: 0.4rem 0.8rem;">➕ New Brand</button>
         <button class="btn-secondary" onclick="openBrandSettings()" style="padding: 0.4rem 0.8rem;">⚙️ Brand Settings</button>
         <span class="badge">Hackathon MVP</span>
     </div>
@@ -1006,6 +1036,29 @@ async def admin_dashboard() -> str:
         <div class="modal-actions">
             <button class="btn-secondary" onclick="closeBrandSettings()">Cancel</button>
             <button class="btn-primary" onclick="saveBrandSettings()">Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<!-- New Brand Modal -->
+<div class="modal-overlay" id="new-brand-modal">
+    <div class="modal">
+        <h2>➕ Register New Brand</h2>
+        <div class="form-group">
+            <label>Brand ID (e.g. 'tech_startup')</label>
+            <input type="text" id="new-brand-id">
+        </div>
+        <div class="form-group">
+            <label>Brand Name</label>
+            <input type="text" id="new-brand-name">
+        </div>
+        <div class="form-group">
+            <label>System Prompt (Identity)</label>
+            <textarea id="new-brand-prompt" rows="4"></textarea>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeNewBrandModal()">Cancel</button>
+            <button class="btn-primary" onclick="createBrand()">Create Brand</button>
         </div>
     </div>
 </div>
@@ -1397,6 +1450,48 @@ async function saveBrandSettings() {
         loadBrands();
     } catch (e) {
         toast('Failed to save settings: ' + e.message, 'error');
+    }
+}
+
+function openNewBrandModal() {
+    document.getElementById('new-brand-id').value = '';
+    document.getElementById('new-brand-name').value = '';
+    document.getElementById('new-brand-prompt').value = 'You are the AI Curative Editor for this brand.';
+    document.getElementById('new-brand-modal').style.display = 'flex';
+}
+
+function closeNewBrandModal() {
+    document.getElementById('new-brand-modal').style.display = 'none';
+}
+
+async function createBrand() {
+    const id = document.getElementById('new-brand-id').value;
+    const name = document.getElementById('new-brand-name').value;
+    const prompt = document.getElementById('new-brand-prompt').value;
+    
+    const payload = {
+        id: id,
+        name: name,
+        system_prompt: prompt
+    };
+    
+    try {
+        const res = await fetch(API + '/api/brands', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+            const errData = await res.json();
+            throw new Error(errData.detail || 'Failed to create brand');
+        }
+        toast('Brand created successfully!', 'success');
+        closeNewBrandModal();
+        await loadBrands();
+        document.getElementById('brandSelector').value = id;
+        loadDrafts();
+    } catch (e) {
+        toast('Failed to create brand: ' + e.message, 'error');
     }
 }
 </script>
