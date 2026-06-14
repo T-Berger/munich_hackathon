@@ -377,6 +377,29 @@ async def run_full_pipeline(brand_id: str = Query("munichnlp", description="Bran
     }
 
 
+@app.put("/api/brands/{brand_id}", tags=["Brands"])
+async def update_brand(brand_id: str, payload: dict) -> dict:
+    """Update brand settings in config/brands.json."""
+    if not os.path.exists("config/brands.json"):
+        raise HTTPException(status_code=404, detail="Brands config not found.")
+    
+    with open("config/brands.json", "r") as f:
+        brands = json.load(f)
+        
+    if brand_id not in brands:
+        raise HTTPException(status_code=404, detail="Brand not found.")
+        
+    brands[brand_id]["name"] = payload.get("name", brands[brand_id].get("name"))
+    brands[brand_id]["system_prompt"] = payload.get("system_prompt", brands[brand_id].get("system_prompt"))
+    brands[brand_id]["seo_pillars"] = payload.get("seo_pillars", brands[brand_id].get("seo_pillars", []))
+    brands[brand_id]["custom_feeds"] = payload.get("custom_feeds", brands[brand_id].get("custom_feeds", []))
+    
+    with open("config/brands.json", "w") as f:
+        json.dump(brands, f, indent=2)
+        
+    return {"status": "ok", "brand": brands[brand_id]}
+
+
 # ---------------------------------------------------------------------------
 # Minimal admin dashboard (HTML)
 # ---------------------------------------------------------------------------
@@ -446,6 +469,41 @@ async def admin_dashboard() -> str:
             text-transform: uppercase;
             letter-spacing: .05em;
         }
+
+        /* ── Modal ─────────────────────────────────────── */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal {
+            background: var(--surface);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: var(--radius);
+            width: 90%;
+            max-width: 600px;
+            padding: 2rem;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .modal h2 { margin-bottom: 1rem; color: var(--accent); }
+        .form-group { margin-bottom: 1.25rem; }
+        .form-group label { display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: var(--text-dim); }
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 0.75rem;
+            background: var(--bg);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            color: var(--text);
+            font-family: var(--font);
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1.5rem; }
 
         /* ── Toolbar ────────────────────────────────────── */
         .toolbar {
@@ -880,6 +938,7 @@ async def admin_dashboard() -> str:
         <select id="brandSelector" onchange="loadDrafts()" style="background: var(--surface2); color: var(--text); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.4rem 0.8rem; font-family: var(--font); font-weight: 600;">
             <option value="munichnlp">MunichNLP</option>
         </select>
+        <button class="btn-secondary" onclick="openBrandSettings()" style="padding: 0.4rem 0.8rem;">⚙️ Brand Settings</button>
         <span class="badge">Hackathon MVP</span>
     </div>
 </header>
@@ -923,6 +982,33 @@ async def admin_dashboard() -> str:
 </div>
 
 <div class="toast-container" id="toast-container"></div>
+
+<!-- Brand Settings Modal -->
+<div class="modal-overlay" id="brand-modal">
+    <div class="modal">
+        <h2>⚙️ Brand Settings</h2>
+        <div class="form-group">
+            <label>Brand Name</label>
+            <input type="text" id="edit-brand-name">
+        </div>
+        <div class="form-group">
+            <label>System Prompt (Identity)</label>
+            <textarea id="edit-brand-prompt" rows="4"></textarea>
+        </div>
+        <div class="form-group">
+            <label>SEO Pillars (comma separated)</label>
+            <input type="text" id="edit-brand-seo">
+        </div>
+        <div class="form-group">
+            <label>Custom Feeds (JSON list)</label>
+            <textarea id="edit-brand-feeds" rows="4"></textarea>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeBrandSettings()">Cancel</button>
+            <button class="btn-primary" onclick="saveBrandSettings()">Save Changes</button>
+        </div>
+    </div>
+</div>
 
 <script>
 const API = '';
@@ -1250,6 +1336,69 @@ async function triggerCrawl() {
 
 // Initial load
 loadBrands().then(() => loadDrafts());
+
+// --- Brand Settings UI ---
+let currentBrandsConfig = {};
+
+async function openBrandSettings() {
+    const brandId = document.getElementById('brandSelector').value;
+    try {
+        const res = await fetch(API + '/api/brands');
+        currentBrandsConfig = await res.json();
+        const brand = currentBrandsConfig[brandId];
+        
+        document.getElementById('edit-brand-name').value = brand.name || '';
+        document.getElementById('edit-brand-prompt').value = brand.system_prompt || '';
+        document.getElementById('edit-brand-seo').value = (brand.seo_pillars || []).join(', ');
+        document.getElementById('edit-brand-feeds').value = JSON.stringify(brand.custom_feeds || [], null, 2);
+        
+        document.getElementById('brand-modal').style.display = 'flex';
+    } catch (e) {
+        toast('Failed to load brand config: ' + e.message, 'error');
+    }
+}
+
+function closeBrandSettings() {
+    document.getElementById('brand-modal').style.display = 'none';
+}
+
+async function saveBrandSettings() {
+    const brandId = document.getElementById('brandSelector').value;
+    const name = document.getElementById('edit-brand-name').value;
+    const prompt = document.getElementById('edit-brand-prompt').value;
+    const seoText = document.getElementById('edit-brand-seo').value;
+    const feedsText = document.getElementById('edit-brand-feeds').value;
+    
+    let seo = seoText.split(',').map(s => s.trim()).filter(s => s);
+    let feeds = [];
+    try {
+        if (feedsText.trim()) feeds = JSON.parse(feedsText);
+    } catch(e) {
+        toast('Invalid JSON for custom feeds', 'error');
+        return;
+    }
+    
+    const payload = {
+        name: name,
+        system_prompt: prompt,
+        seo_pillars: seo,
+        custom_feeds: feeds
+    };
+    
+    try {
+        const res = await fetch(API + '/api/brands/' + brandId, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('Failed to update');
+        toast('Brand settings saved successfully!', 'success');
+        closeBrandSettings();
+        loadBrands();
+    } catch (e) {
+        toast('Failed to save settings: ' + e.message, 'error');
+    }
+}
 </script>
 </body>
 </html>"""

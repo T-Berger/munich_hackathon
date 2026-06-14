@@ -330,6 +330,60 @@ async def generate_curated_draft(
 # ---------------------------------------------------------------------------
 
 
+async def evaluate_draft_with_judges(draft: PostDraft, brand_id: str) -> PostDraft:
+    """Run a multi-agent judge panel to critically score the draft on SEO, Tone, and Engagement."""
+    client = initialize_gemini_client()
+    
+    # Load brand config
+    seo_pillars = []
+    brand_name = "MunichNLP"
+    try:
+        if os.path.exists("config/brands.json"):
+            with open("config/brands.json", "r") as f:
+                brands = json.load(f)
+                if brand_id in brands:
+                    brand_name = brands[brand_id].get("name", brand_name)
+                    seo_pillars = brands[brand_id].get("seo_pillars", [])
+    except Exception:
+        pass
+
+    prompt = f"""
+You are a panel of 3 Expert AI Judges:
+1. SEO Expert: Evaluates alignment with {brand_name}'s SEO Pillars ({', '.join(seo_pillars) if seo_pillars else 'General AI/Tech SEO'}).
+2. Brand & Tone Officer: Evaluates if the tone matches the brand's identity and is free of errors.
+3. Engagement Strategist: Evaluates the hook, visual appeal, and virality of the content.
+
+Evaluate the following draft:
+Headline: {draft.theme_title}
+Summary: {draft.summary_short}
+Discord Copy: {draft.discord_copy}
+LinkedIn Copy: {draft.linkedin_copy}
+
+Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` combining insights from all 3 judges.
+"""
+
+    class JudgeResult(BaseModel):
+        social_appeal_score: float
+        appeal_feedback: str
+
+    try:
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config={
+                "temperature": 0.2,
+                "response_mime_type": "application/json",
+                "response_schema": JudgeResult,
+            },
+        )
+        result = json.loads(response.text)
+        draft.social_appeal_score = result.get("social_appeal_score", draft.social_appeal_score)
+        draft.appeal_feedback = result.get("appeal_feedback", draft.appeal_feedback)
+    except Exception as e:
+        logger.error("Multi-agent judge failed: %s", e)
+
+    return draft
+
 async def curate_articles(
     articles_content: List[Dict[str, Any]],
     brand_id: str = "munichnlp",
@@ -356,6 +410,7 @@ async def curate_articles(
                 entities=item.get("entities"),
                 sources=item.get("sources"),
             )
+            draft = await evaluate_draft_with_judges(draft, brand_id)
             drafts.append(draft)
         except Exception as exc:
             logger.error("Curation failed for an article: %s", exc)

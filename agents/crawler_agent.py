@@ -185,20 +185,38 @@ def log_pioneer_feedback(text: str, entities: dict, outcome: str = "rejected"):
 
 
 async def fetch_with_playwright(url: str) -> str:
-    """Fallback: Fetch page source using Playwright to bypass basic anti-bot."""
-    try:
-        from playwright.async_api import async_playwright
-        logger.info("Triggering Playwright fallback for %s", url)
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page(user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-            await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+    """Fallback fetch method using a headless Chromium browser with stealth.
+
+    This is invoked if httpx receives a 403 or similar anti-bot block.
+    """
+    from playwright.async_api import async_playwright
+    from playwright_stealth import stealth_async
+
+    logger.info("Spawning Playwright (Stealth) to bypass anti-bot for: %s", url)
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True)
+        # Set a convincing user agent and viewport
+        context = await browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            viewport={"width": 1920, "height": 1080},
+            has_touch=False,
+            is_mobile=False,
+        )
+        page = await context.new_page()
+        # Apply stealth scripts to evade WebDriver detection
+        await stealth_async(page)
+        
+        try:
+            # Add some slight variation to timeout to mimic human behavior
+            import random
+            await page.goto(url, timeout=30000 + random.randint(1000, 5000), wait_until="domcontentloaded")
             content = await page.content()
-            await browser.close()
             return content
-    except Exception as exc:
-        logger.warning("Playwright fallback failed for %s: %s", url, exc)
-        return ""
+        except Exception as e:
+            logger.error("Playwright stealth fallback failed for %s: %s", url, e)
+            return ""
+        finally:
+            await browser.close()
 
 async def fetch_rss_feed(
     client: httpx.AsyncClient,
@@ -308,7 +326,6 @@ async def slm_classify_relevance(
     entity extraction when configured. If PIONEER_API_KEY is not set, it falls back
     to our high-performance keyword and regex heuristics.
     """
-    import json
     import re
 
     # --- Real Pioneer/Fastino structured entity extraction if configured ───
@@ -439,19 +456,21 @@ async def slm_classify_relevance(
 # ---------------------------------------------------------------------------
 
 
-async def crawl_all_feeds(
-    brand_id: str = "munichnlp",
-    feeds: Optional[List[Dict[str, str]]] = None,
-) -> List[SourceArticle]:
-    """Crawl all configured feeds, score, and return relevant articles.
+async def crawl_all_feeds(brand_id: str = "munichnlp") -> List[SourceArticle]:
+    """Crawl all configured feeds asynchronously and filter out low relevance items."""
+    
+    # Load brand specific feeds
+    feeds_to_crawl = DEFAULT_FEEDS
+    try:
+        if os.path.exists("config/brands.json"):
+            with open("config/brands.json", "r") as f:
+                brands = json.load(f)
+                if brand_id in brands and "custom_feeds" in brands[brand_id]:
+                    feeds_to_crawl = brands[brand_id]["custom_feeds"]
+    except Exception as e:
+        logger.warning("Failed to load custom feeds for %s: %s", brand_id, e)
 
-    This is the main entry-point for Phase 1.
-
-    Returns:
-        A list of ``SourceArticle`` objects whose relevance score exceeds
-        ``RELEVANCE_THRESHOLD``.
-    """
-    feeds = feeds or DEFAULT_FEEDS
+    logger.info("Starting crawler engine for brand '%s' with %d feeds...", brand_id, len(feeds_to_crawl))
     articles: List[SourceArticle] = []
 
     # Semantic Deduplication: Fetch recent drafts to prevent spamming

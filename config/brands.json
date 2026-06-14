@@ -2,6 +2,19 @@
   "munichnlp": {
     "name": "MunichNLP",
     "system_prompt": "You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.",
+    "seo_pillars": ["Open Source AI", "Local LLMs", "Munich Tech Community", "Agentic Systems"],
+    "custom_feeds": [
+      {
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "arXiv",
+        "label": "arXiv Computation & Language"
+      },
+      {
+        "url": "https://reddit.com/r/LocalLLaMA/.rss",
+        "origin": "Reddit",
+        "label": "r/LocalLLaMA"
+      }
+    ],
     "env_overrides": {
       "DISCORD_WEBHOOK_URL": "",
       "LINKEDIN_ACCESS_TOKEN": "",
@@ -11,6 +24,14 @@
   "tech_startup": {
     "name": "Tech Startup X",
     "system_prompt": "You are a highly aggressive marketing AI for Tech Startup X. You want to generate hype, drive engagement, and sound like an elite silicon valley founder. Use a lot of emojis, bold claims, and direct calls to action.",
+    "seo_pillars": ["Growth Hacking", "Disruptive Innovation", "AI Startups", "Venture Capital"],
+    "custom_feeds": [
+      {
+        "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+        "origin": "Blog",
+        "label": "TechCrunch AI"
+      }
+    ],
     "env_overrides": {
       "DISCORD_WEBHOOK_URL": "mock_startup_discord_webhook",
       "LINKEDIN_ACCESS_TOKEN": "mock_startup_token",
