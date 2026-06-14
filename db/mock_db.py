@@ -54,20 +54,24 @@ class DraftStore:
                 updates["linkedin_copy"] = action.edited_linkedin_copy
             if action.edited_blog_copy is not None:
                 updates["blog_copy"] = action.edited_blog_copy
+            if action.edited_cover_image_url is not None:
+                updates["cover_image_url"] = action.edited_cover_image_url
 
             updated = draft.model_copy(update=updates)
             self._drafts[action.draft_id] = updated
             return updated
 
-    async def mark_published(self, draft_id: uuid.UUID) -> Optional[PostDraft]:
+    async def mark_published(self, draft_id: uuid.UUID, generated_video_url: Optional[str] = None) -> Optional[PostDraft]:
         """Transition a draft to the ``published`` state."""
         async with self._lock:
-            draft = self._drafts.get(draft_id)
-            if draft is None:
-                return None
-            updated = draft.model_copy(update={"state": DraftState.published})
-            self._drafts[draft_id] = updated
-            return updated
+            if draft_id in self._drafts:
+                updates = {"state": DraftState.published}
+                if generated_video_url:
+                    updates["generated_video_url"] = generated_video_url
+                draft = self._drafts[draft_id].model_copy(update=updates)
+                self._drafts[draft_id] = draft
+                return draft
+            return None
 
     # ------------------------------------------------------------------
     # Read operations
