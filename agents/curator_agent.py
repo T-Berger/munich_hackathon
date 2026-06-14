@@ -11,6 +11,13 @@ from __future__ import annotations
 
 import json
 import logging
+
+import json
+import os
+
+with open(os.path.join("prompts", "curator_prompts.json"), "r", encoding="utf-8") as _f:
+    _PROMPTS = json.load(_f)
+
 import os
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
@@ -45,51 +52,7 @@ GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 # Brand system prompt – shapes the generative tone
-SYSTEM_INSTRUCTION = """\
-You are an expert AI Curative Editor and Social Appeal Evaluator.
-Your goal is to aggregate dense technical news, papers, and blogs into highly engaging,
-insightful, and digestible posts for your specific target community and judge their engagement appeal.
-
-## Tone Guidelines
-- Friendly, objective, scientific, and slightly casual ("fun hobby with friends").
-- Avoid corporate jargon, excessive marketing hashtags, or clickbait.
-- Keep summaries technically precise but accessible.
-
-## LinkedIn Optimization Guidelines
-- Keep the LinkedIn post CONCISE and in a NUTSHELL. It should be short, brief, and punchy, suitable for a standard quick read on a feed.
-- Start with a compelling hook (e.g. an interesting question, a counter-intuitive fact, or a bold assertion).
-- Use clear line breaks and bullet points for readability. Avoid thick blocks of text.
-- Always end with an engaging open-ended question to generate community discussion (call to action).
-- Include exactly 3-5 relevant, curated hashtags at the very bottom.
-
-## Blog Post Guidelines
-- The blog post copy (`blog_copy`) should be a longer, structured, and detailed blog post or article.
-- Present the background context, technical details of the breakthrough/methodology, key performance metrics, and implications.
-- Use clear headings and structured paragraphs to format this comprehensive overview.
-
-## Social Appeal Evaluation
-Assess the draft's appeal for social media (especially LinkedIn and Discord) based on hooks, formatting, and technical value. 
-Provide a score between 0.0 and 1.0, and constructive feedback or optimization suggestions.
-
-## Output Requirements
-Return a single JSON object with exactly these keys:
-{
-  "theme_title": "short headline",
-  "original_sources": ["url1", "url2"],
-  "summary_short": "2-3 sentence abstract",
-  "discord_copy": "Discord-formatted post using **bold** and bullet points",
-  "linkedin_copy": "CONCISE LinkedIn nutshell post following the guidelines",
-  "blog_copy": "Detailed, structured blog post/article copy",
-  "theme_tags": ["tag1", "tag2"],
-  "social_appeal_score": 0.85,
-  "appeal_feedback": "A sentence explaining the score and any small optimization tips",
-  "flashcard_question": "Optional trivia question if Flashcard track is selected",
-  "flashcard_answer": "Optional trivia answer if Flashcard track is selected",
-  "short_video_script": ["Hook line", "Context line", "Value line", "Call to action line"]
-}
-
-Only return valid JSON. No markdown fences, no commentary outside the JSON.
-"""
+SYSTEM_INSTRUCTION = _PROMPTS["SYSTEM_INSTRUCTION"]
 
 
 # ---------------------------------------------------------------------------
@@ -247,18 +210,30 @@ async def generate_curated_draft(
         except Exception as e:
             logger.warning("RAG Memory fetch failed: %s", e)
 
-    response = client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=user_prompt,
-        config=genai.types.GenerateContentConfig(
-            system_instruction=system_instruction,
-            temperature=0.7,
-            response_mime_type="application/json",
-            response_schema=PostDraft,
-        ),
-    )
-
-    draft: PostDraft = response.parsed
+    # Generate Draft with Fact Check Rewrite Loop
+    max_retries = 3
+    for attempt in range(max_retries):
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=user_prompt,
+            config=genai.types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.7,
+                response_mime_type="application/json",
+                response_schema=PostDraft,
+            ),
+        )
+        draft: PostDraft = response.parsed
+        
+        # Secondary Verification Pass
+        is_factual, reason = await verify_draft_facts(draft, article_content)
+        if is_factual:
+            break
+            
+        logger.warning("Fact check failed on attempt %d: %s", attempt + 1, reason)
+        if attempt < max_retries - 1:
+            user_prompt += f"\n\n**URGENT FACT CHECK FAILURE TO FIX IN REWRITE:**\n{reason}\nEnsure zero hallucinated metrics this time."
+    
     verified_sources = await verify_links(draft.original_sources)
     draft.original_sources = verified_sources or (sources or [])
     draft.brand_id = brand_id
@@ -270,9 +245,13 @@ async def generate_curated_draft(
         except Exception as e:
             logger.warning("RAG Memory update failed: %s", e)
 
-    cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
-    if cover_url:
-        draft.cover_image_url = cover_url
+    source_image = next((a.image_url for a in articles if a.image_url), None)
+    if source_image:
+        draft.cover_image_url = str(source_image)
+    else:
+        cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
+        if cover_url:
+            draft.cover_image_url = cover_url
 
     return draft
 
@@ -305,15 +284,11 @@ async def evaluate_draft_with_judges(draft: PostDraft, brand_id: str) -> PostDra
     """Run a multi-agent judge panel to critically score the draft on SEO, Tone, and Engagement."""
     client = initialize_gemini_client()
     
-    prompt = f"""
-You are a panel of 3 Expert AI Judges:
-1. SEO Expert: Evaluates alignment with SEO Pillars.
-2. Brand & Tone Officer: Evaluates if the tone matches the brand's identity.
-3. Engagement Strategist: Evaluates the hook, visual appeal, and virality.
-
-Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` combining insights.
-Draft: {draft.theme_title}
-"""
+    prompt = _PROMPTS["EVALUATE_DRAFT"].format(
+        discord_copy=draft.discord_copy,
+        linkedin_copy=draft.linkedin_copy,
+        blog_copy=draft.blog_copy
+    )
 
     class JudgeResult(BaseModel):
         social_appeal_score: float
@@ -411,18 +386,7 @@ async def cluster_articles(articles: List[SourceArticle]) -> List[List[SourceArt
     for idx, article in enumerate(articles):
         article_list_text += f"Index: {idx}\nTitle: {article.title}\nSummary: {article.content_raw[:300]}\n\n"
 
-    cluster_instruction = """\
-You are an expert NLP organizer. Your job is to cluster a list of articles by their semantic topic.
-Articles discussing the same breakthrough, model release, library, event, or trend must be grouped together.
-Articles on completely distinct topics must be in their own separate groups.
-
-Return a JSON array of arrays containing the indices of the grouped articles.
-Example:
-If articles at index 0 and 2 are about the same new model release, and index 1 is about a completely different event, return:
-[[0, 2], [1]]
-
-Only return valid JSON. Do not include markdown fences or any commentary outside the JSON.
-"""
+    cluster_instruction = _PROMPTS["CLUSTER_INSTRUCTION"]
 
     prompt = f"Cluster these articles:\n\n{article_list_text}"
 
@@ -478,42 +442,12 @@ async def refine_draft_with_instruction(
     """Refine/rewrite draft copies using Gemini based on a user prompt/instruction."""
     client = initialize_gemini_client()
 
-    refine_instruction = f"""\
-You are an expert AI Curative Editor and Social Appeal Evaluator.
-The user wants to refine/rewrite the current copies of a curated post draft based on their instruction.
-
-## User's Refinement Instruction
-"{instruction}"
-
-## Current Draft State
-- Theme Title: {draft.theme_title}
-- Short Summary: {draft.summary_short}
-- Discord Copy: {draft.discord_copy}
-- LinkedIn Copy: {draft.linkedin_copy}
-- Blog Copy: {draft.blog_copy or "None"}
-
-Apply the user's refinement instruction (e.g. "make it more hype", "briefly summarize it", "make it more casual", "add more emotion", etc.) carefully and selectively to update the theme_title, summary_short, discord_copy, linkedin_copy, and blog_copy. Maintain the structural guidelines for each format:
-- Discord: bold text, bullet points.
-- LinkedIn: concise nutshell post.
-- Blog post: longer, detailed, structured article.
-
-Re-evaluate the social_appeal_score (0.0 to 1.0) and provide appeal_feedback for the updated draft.
-
-## Output Requirements
-Return a single JSON object with exactly these keys:
-{{
-  "theme_title": "updated short headline",
-  "summary_short": "updated 2-3 sentence abstract",
-  "discord_copy": "updated Discord copy",
-  "linkedin_copy": "updated concise LinkedIn nutshell copy",
-  "blog_copy": "updated detailed structured blog post copy",
-  "theme_tags": ["tag1", "tag2"],
-  "social_appeal_score": 0.85,
-  "appeal_feedback": "updated feedback explaining the appeal score"
-}}
-
-Only return valid JSON. No markdown fences, no commentary outside the JSON.
-"""
+    refine_instruction = _PROMPTS["REFINE_INSTRUCTION"].format(
+        instruction=instruction,
+        discord_copy=draft.discord_copy,
+        linkedin_copy=draft.linkedin_copy,
+        blog_copy=draft.blog_copy
+    )
 
     prompt = "Refine the draft copies based on the instruction."
     logger.info("Refining draft %s with instruction: %s", draft.draft_id, instruction)

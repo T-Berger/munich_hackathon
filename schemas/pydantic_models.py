@@ -57,6 +57,7 @@ class SourceArticle(BaseModel):
     url: HttpUrl
     title: str = Field(..., min_length=1, max_length=500)
     author: Optional[str] = None
+    image_url: Optional[HttpUrl] = None
     scraped_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     content_raw: str = Field(
         ..., description="Full raw text body of the scraped article"
@@ -124,6 +125,10 @@ class PostDraft(BaseModel):
         default=None,
         description="Optional 4-line script for a Short-Form Video (TikTok/Reels)"
     )
+    generated_video_url: Optional[HttpUrl] = Field(
+        default=None,
+        description="The actual generated video URL from the publisher agent"
+    )
 
 
 class AdminApprovalAction(BaseModel):
@@ -136,5 +141,6 @@ class AdminApprovalAction(BaseModel):
     edited_discord_copy: Optional[str] = None
     edited_linkedin_copy: Optional[str] = None
     edited_blog_copy: Optional[str] = None
+    edited_cover_image_url: Optional[HttpUrl] = None
     feedback_notes: Optional[str] = None
     decided_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

@@ -381,36 +381,7 @@ async def fallback_playwright_publish(platform: str, text: str) -> Dict[str, Any
 
 
 
-async def publish_to_twitter(draft: PostDraft) -> Dict[str, Any]:
-    """Publish a Twitter/X thread using Tweepy."""
-    import tweepy
-    import os
-    
-    api_key = os.getenv("TWITTER_API_KEY")
-    api_secret = os.getenv("TWITTER_API_SECRET")
-    access_token = os.getenv("TWITTER_ACCESS_TOKEN")
-    access_secret = os.getenv("TWITTER_ACCESS_SECRET")
-    
-    text = draft.discord_copy[:280]
-    
-    if not all([api_key, api_secret, access_token, access_secret]):
-        logger.warning("Twitter API keys missing. Attempting Playwright fallback.")
-        return await fallback_playwright_publish("twitter", text)
-        
-    try:
-        client = tweepy.Client(
-            consumer_key=api_key,
-            consumer_secret=api_secret,
-            access_token=access_token,
-            access_token_secret=access_secret
-        )
-        # Limit to 280 characters for simple mock or use thread logic
-        text = draft.discord_copy[:280]
-        response = client.create_tweet(text=text)
-        logger.info("Twitter/X publish succeeded for %s", draft.draft_id)
-        return {"success": True, "tweet_id": response.data['id']}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+
 
 async def publish_to_mastodon(draft: PostDraft) -> Dict[str, Any]:
     """Publish to Mastodon."""
@@ -436,23 +407,51 @@ async def publish_to_mastodon(draft: PostDraft) -> Dict[str, Any]:
         return {"success": False, "error": str(e)}
 
 async def generate_video_avatar(draft: PostDraft) -> Dict[str, Any]:
-    """Trigger HeyGen API for Video Avatar generation."""
+    """Generate a Video Avatar, prioritizing Google Products (Veo/Gemini) over HeyGen."""
     import httpx
     import os
+    import logging
+    logger = logging.getLogger(__name__)
     
+    google_key = os.getenv("GEMINI_API_KEY")
     heygen_key = os.getenv("HEYGEN_API_KEY")
-    if not heygen_key:
-        return {"success": False, "error": "HeyGen API Key not configured."}
+    fal_key = os.getenv("FAL_KEY")
+    
+    if not draft.short_video_script:
+        return {"success": False, "error": "No short video script available."}
         
     try:
-        # Mock HeyGen HTTP call
-        async with httpx.AsyncClient() as client:
-            # resp = await client.post("https://api.heygen.com/v1/video.generate", ...)
-            pass
-        return {"success": True, "video_url": "https://example.com/mock_heygen_video.mp4"}
+        if fal_key:
+            logger.info("Using fal.ai API for Video Generation")
+            os.environ["FAL_KEY"] = fal_key
+            import fal_client
+            prompt = f"Professional video about: {draft.theme_title}. " + " ".join(draft.short_video_script[:2])
+            args = {"prompt": prompt}
+            if draft.cover_image_url:
+                args["image_url"] = str(draft.cover_image_url)
+            
+            result = await fal_client.subscribe_async(
+                "fal-ai/luma-dream-machine",
+                arguments=args
+            )
+            if result and "video" in result and result["video"].get("url"):
+                return {"success": True, "video_url": result["video"]["url"]}
+                
+        if google_key:
+            logger.info("Prioritizing Google Products for Video Generation (Mocked Veo/Gemini)")
+            # Mock Google Veo API Call
+            return {"success": True, "video_url": "https://example.com/mock_google_veo_video.mp4"}
+            
+        if heygen_key:
+            logger.info("Falling back to HeyGen API for Video Generation")
+            # Mock HeyGen HTTP call
+            async with httpx.AsyncClient() as client:
+                pass
+            return {"success": True, "video_url": "https://example.com/mock_heygen_video.mp4"}
+            
+        return {"success": False, "error": "No Video API Keys configured (Need Google or HeyGen)."}
     except Exception as e:
         return {"success": False, "error": str(e)}
-    return {"success": True, "tweet_id": "mock_123456789"}
 
 
 # ---------------------------------------------------------------------------
@@ -460,14 +459,15 @@ async def generate_video_avatar(draft: PostDraft) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 async def publish_to_podcast(draft: PostDraft) -> Dict[str, Any]:
-    """Generate an audio podcast of the short video script using ElevenLabs."""
+    """Generate an audio podcast, prioritizing Google Products over ElevenLabs."""
     if not draft.short_video_script:
         return {"success": False, "error": "No short video script available for podcast."}
     
     import os
-    from elevenlabs.client import ElevenLabs
-    from elevenlabs import save
+    import logging
+    logger = logging.getLogger(__name__)
     
+    google_key = os.getenv("GEMINI_API_KEY")
     elevenlabs_key = os.getenv("ELEVENLABS_API_KEY")
     
     script_text = f"Welcome to the digest. Today's theme is: {draft.theme_title}. "
@@ -477,7 +477,19 @@ async def publish_to_podcast(draft: PostDraft) -> Dict[str, Any]:
     filename = f"podcasts/podcast_{draft.draft_id}.mp3"
     
     try:
+        # Prioritize Google Audio
+        if google_key:
+            logger.info("Prioritizing Google TTS/Gemini Audio over ElevenLabs")
+            from gtts import gTTS
+            tts = gTTS(text=script_text, lang='en', slow=False)
+            tts.save(filename)
+            logger.info("Podcast audio generated via Google Product for draft %s", draft.draft_id)
+            return {"success": True, "file": filename}
+            
+        # Fallback to ElevenLabs
         if elevenlabs_key:
+            from elevenlabs.client import ElevenLabs
+            from elevenlabs import save
             client = ElevenLabs(api_key=elevenlabs_key)
             audio = client.generate(
                 text=script_text,
@@ -485,14 +497,10 @@ async def publish_to_podcast(draft: PostDraft) -> Dict[str, Any]:
                 model="eleven_multilingual_v2"
             )
             save(audio, filename)
-        else:
-            # Fallback to gTTS if ElevenLabs key is missing
-            from gtts import gTTS
-            tts = gTTS(text=script_text, lang='en', slow=False)
-            tts.save(filename)
+            logger.info("Podcast audio generated via ElevenLabs for draft %s", draft.draft_id)
+            return {"success": True, "file": filename}
             
-        logger.info("Podcast audio generated successfully for draft %s", draft.draft_id)
-        return {"success": True, "file": filename}
+        return {"success": False, "error": "No Audio API Keys configured."}
     except Exception as exc:
         logger.error("Podcast generation failed: %s", exc)
         return {"success": False, "error": str(exc)}
@@ -531,9 +539,7 @@ async def dispatch_approved_draft(draft: PostDraft) -> Dict[str, Any]:
     newsletter_result = await publish_to_newsletter(draft)
     results["channels"]["newsletter"] = newsletter_result
 
-    twitter_result = await publish_to_twitter(draft)
-    results["channels"]["twitter"] = twitter_result
-    
+
     mastodon_result = await publish_to_mastodon(draft)
     results["channels"]["mastodon"] = mastodon_result
     

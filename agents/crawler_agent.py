@@ -243,12 +243,34 @@ async def fetch_rss_feed(
                 raise fetch_exc
 
         parsed = feedparser.parse(raw_xml)
+        
+        def _extract_image(entry):
+            # Check for media content
+            if hasattr(entry, 'media_content'):
+                for m in entry.media_content:
+                    if m.get('url') and m.get('medium') == 'image':
+                        return m['url']
+            # Check for enclosures
+            if hasattr(entry, 'enclosures'):
+                for enc in entry.enclosures:
+                    if enc.get('type', '').startswith('image/') and enc.get('href'):
+                        return enc['href']
+            # Check for image inside content/summary
+            import re
+            content = getattr(entry, "content", [{"value": ""}])[0].get("value", "")
+            summary = getattr(entry, "summary", getattr(entry, "description", ""))
+            match = re.search(r'<img[^>]+src=["\'](http[^"\']+)["\']', content + summary, re.IGNORECASE)
+            if match:
+                return match.group(1)
+            return None
+
         entries: List[Dict[str, Any]] = []
         for entry in parsed.entries[:25]:  # cap per-feed volume
             entries.append(
                 {
                     "title": getattr(entry, "title", "Untitled"),
                     "url": getattr(entry, "link", ""),
+                    "image_url": _extract_image(entry),
                     "content_raw": getattr(
                         entry, "summary", getattr(entry, "description", "")
                     ),
@@ -514,7 +536,7 @@ async def crawl_all_feeds(brand_id: str = "default") -> List[SourceArticle]:
         headers={"User-Agent": "AI-Curator-Agent/1.0"},
         follow_redirects=True,
     ) as client:
-        for feed_cfg in feeds:
+        for feed_cfg in feeds_to_crawl:
             raw_entries = await fetch_rss_feed(
                 client,
                 feed_cfg["url"],
@@ -578,6 +600,7 @@ async def crawl_all_feeds(brand_id: str = "default") -> List[SourceArticle]:
                     url=entry["url"],  # type: ignore[arg-type]
                     title=entry.get("title", "Untitled"),
                     author=entry.get("author"),
+                    image_url=entry.get("image_url"),
                     content_raw=content,
                     relevance_score=score,
                 )
