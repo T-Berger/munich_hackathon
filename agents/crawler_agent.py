@@ -514,6 +514,33 @@ async def slm_classify_relevance(
 
 async def crawl_all_feeds(brand_id: str = "default") -> List[SourceArticle]:
     """Crawl all configured feeds asynchronously and filter out low relevance items."""
+    from demo_mocks import is_demo_mode
+    if is_demo_mode():
+        logger.info("[DEMO_MODE] Returning mock articles for instant pipeline execution.")
+        import asyncio
+        from datetime import datetime
+        await asyncio.sleep(2)
+        import uuid
+        return [
+            SourceArticle(
+                brand_id=brand_id,
+                origin=ContentOrigin.other,
+                url=f"https://deepmind.google/discover/blog/alphafold-{uuid.uuid4()}/",
+                title="Google DeepMind unveils AlphaFold 3",
+                content_raw="AlphaFold 3 predicts the structure of all life's molecules with unprecedented accuracy.",
+                relevance_score=1.0,
+                discovered_at=datetime.utcnow()
+            ),
+            SourceArticle(
+                brand_id=brand_id,
+                origin=ContentOrigin.other,
+                url=f"https://www.anthropic.com/news/claude-3-5-sonnet-{uuid.uuid4()}",
+                title="Claude 3.5 Sonnet",
+                content_raw="Claude 3.5 Sonnet sets new industry benchmarks for reasoning, coding, and vision.",
+                relevance_score=1.0,
+                discovered_at=datetime.utcnow()
+            )
+        ]
     
     # Load brand specific feeds
     feeds_to_crawl = DEFAULT_FEEDS

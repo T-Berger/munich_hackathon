@@ -410,7 +410,7 @@ async def reject_draft(draft_id: uuid.UUID, user: dict = Depends(require_editor)
     if draft is None:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    action = AdminApprovalAction(draft_id=draft_id, approved=False)
+    action = AdminApprovalAction(draft_id=draft_id, approved=False, approver_username=user.get("sub", "admin"))
     await draft_store.apply_action(action)
     
     # Trigger Pioneer Feedback Loop
@@ -593,9 +593,11 @@ async def update_brand(brand_id: str, payload: dict, user: dict = Depends(requir
 @app.get("/", tags=["Dashboard"], response_class=HTMLResponse)
 async def admin_dashboard(request: Request, response: Response):
     """Serve a minimal admin review dashboard. Redirects to /login if not authenticated."""
-    user = await auth0().get_user({"request": request})
-    if not user:
-        return RedirectResponse("/login")
+    from demo_mocks import is_demo_mode
+    if not is_demo_mode():
+        user = await auth0().get_user({"request": request})
+        if not user:
+            return RedirectResponse("/login")
     
     with open("templates/admin_dashboard.html", "r", encoding="utf-8") as f:
         return HTMLResponse(content=f.read())

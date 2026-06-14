@@ -40,13 +40,254 @@
         "url": "https://en.munich-startup.de/feed",
         "origin": "Munich Startup",
         "label": "Munich Startup Ecosystem"
+      },
+      {
+        "label": "arXiv - Computation and Language",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA Community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Munich Startup News",
+        "url": "https://www.munich-startup.de/feed/",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "arXiv - Artificial Intelligence",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA Community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Google AI Blog",
+        "url": "https://ai.googleblog.com/feeds/posts/default",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Medium - Agentic Systems Tag",
+        "url": "https://medium.com/feed/tag/agentic-systems",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://medium.com/feed/huggingface-blog",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Computation & Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Artificial Intelligence (cs.AI)",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Machine Learning (cs.LG)",
+        "url": "https://arxiv.org/rss/cs.LG",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Heise Online - KI (AI)",
+        "url": "https://www.heise.de/thema/KI.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "The Register - AI",
+        "url": "https://www.theregister.com/security/ai/headlines.atom",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "ArXiv - Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA Community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "ArXiv - Artificial Intelligence (cs.AI)",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv cs.CL - Latest Research in Comp. Ling.",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog - Open Source AI Updates",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "r/LocalLLaMA - Community Buzz on Local LLMs",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Heise Online KI - German AI News",
+        "url": "https://www.heise.de/newsticker/meldung/KI.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA Community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - Machine Learning Community",
+        "url": "https://www.reddit.com/r/MachineLearning/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA Community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Artificial Intelligence (cs.AI)",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Arxiv - Machine Learning (cs.LG)",
+        "url": "https://arxiv.org/rss/cs.LG",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit - LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Towards Data Science",
+        "url": "https://towardsdatascience.com/feed",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "arXiv: Computation and Language (cs.CL)",
+        "url": "https://arxiv.org/rss/cs.CL",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Hugging Face Blog",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "Reddit: r/LocalLLaMA",
+        "url": "https://www.reddit.com/r/LocalLLaMA/.rss",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "OpenAI Blog",
+        "url": "https://openai.com/blog/rss.xml",
+        "origin": "AI Discovered"
+      },
+      {
+        "label": "arXiv: Artificial Intelligence (cs.AI)",
+        "url": "https://arxiv.org/rss/cs.AI",
+        "origin": "AI Discovered"
       }
     ],
-    "env_overrides": {
-      "DISCORD_WEBHOOK_URL": "",
-      "LINKEDIN_ACCESS_TOKEN": "",
-      "LINKEDIN_ORG_URN": ""
-    },
+    "env_overrides": {},
     "owners": [
       "admin"
     ]

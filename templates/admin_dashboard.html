@@ -587,6 +587,14 @@
     <button class="btn-secondary" onclick="triggerCrawl()">
         🕷️ Crawl Only
     </button>
+    <label style="color: var(--text-dim); font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem; cursor: pointer; margin-left: auto;">
+        <input type="checkbox" id="hideApprovedToggle" onchange="toggleHideApproved()" />
+        Hide Approved/Published
+    </label>
+    <label style="color: var(--text-dim); font-size: 0.9rem; display: flex; align-items: center; gap: 0.4rem; cursor: pointer; margin-left: 1rem;">
+        <input type="checkbox" id="sortAppealToggle" onchange="toggleSortAppeal()" />
+        Sort by Appeal
+    </label>
 </div>
 
 <div class="stats" id="stats-bar">
@@ -806,7 +814,26 @@ function updateStats(drafts) {
         drafts.filter(d => d.state === 'published').length;
 }
 
+let hideApproved = false;
+let sortAppeal = false;
+
+function toggleHideApproved() {
+    hideApproved = document.getElementById('hideApprovedToggle').checked;
+    loadDrafts();
+}
+
+function toggleSortAppeal() {
+    sortAppeal = document.getElementById('sortAppealToggle').checked;
+    loadDrafts();
+}
+
 function renderDrafts(drafts) {
+    if (hideApproved) {
+        drafts = drafts.filter(d => d.state !== 'approved' && d.state !== 'published');
+    }
+    if (sortAppeal) {
+        drafts = drafts.sort((a, b) => (b.social_appeal_score || 0) - (a.social_appeal_score || 0));
+    }
     const container = document.getElementById('drafts-container');
     if (!drafts.length) {
         container.replaceChildren();
@@ -1287,11 +1314,30 @@ function renderFeeds() {
         div.style.display = 'flex';
         div.style.gap = '0.5rem';
         div.style.alignItems = 'center';
-        div.innerHTML = `
-            <input type="text" value="${label}" disabled style="flex: 1; padding: 0.4rem;">
-            <input type="text" value="${url}" disabled style="flex: 2; padding: 0.4rem;">
-            <button class="btn-danger" style="padding: 0.4rem 0.6rem;" onclick="removeFeedSource(${idx})">🗑️</button>
-        `;
+        
+        const inputLabel = document.createElement('input');
+        inputLabel.type = 'text';
+        inputLabel.value = label;
+        inputLabel.disabled = true;
+        inputLabel.style.flex = '1';
+        inputLabel.style.padding = '0.4rem';
+
+        const inputUrl = document.createElement('input');
+        inputUrl.type = 'text';
+        inputUrl.value = url;
+        inputUrl.disabled = true;
+        inputUrl.style.flex = '2';
+        inputUrl.style.padding = '0.4rem';
+
+        const btnRemove = document.createElement('button');
+        btnRemove.className = 'btn-danger';
+        btnRemove.style.padding = '0.4rem 0.6rem';
+        btnRemove.onclick = () => removeFeedSource(idx);
+        btnRemove.textContent = '🗑️';
+
+        div.appendChild(inputLabel);
+        div.appendChild(inputUrl);
+        div.appendChild(btnRemove);
         container.appendChild(div);
     });
 }

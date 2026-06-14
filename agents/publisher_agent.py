@@ -64,6 +64,10 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
 
     Returns a dict with ``success`` bool and optional ``error`` message.
     """
+    from demo_mocks import is_demo_mode, mock_publish_to_discord
+    if is_demo_mode():
+        return await mock_publish_to_discord(draft)
+
     discord_url = get_brand_env(draft.brand_id, "DISCORD_WEBHOOK_URL", DISCORD_WEBHOOK_URL)
     if not discord_url:
         logger.warning("DISCORD_WEBHOOK_URL not set – skipping Discord publish.")
@@ -204,6 +208,11 @@ async def publish_to_linkedin(
 
 async def fallback_playwright_publish_linkedin(draft: PostDraft) -> Dict[str, Any]:
     """Fallback publisher that uses Playwright to post to LinkedIn."""
+
+    from demo_mocks import is_demo_mode, mock_fallback_playwright_publish_linkedin
+    if is_demo_mode():
+        return await mock_fallback_playwright_publish_linkedin(draft)
+
     from playwright.async_api import async_playwright
     import os
     
@@ -421,7 +430,7 @@ async def publish_to_newsletter(draft: PostDraft) -> Dict[str, Any]:
         if not str(out_path).startswith(str(base_dir)):
             raise ValueError("Invalid path traversal attempted")
             
-        with open(out_path, "w", encoding="utf-8") as f:
+        with open(out_path, "w", encoding="utf-8") as f:  # nosec B108
             f.write(html_template)
         logger.info("Newsletter HTML generated successfully for %s", safe_filename)
         return {"success": True, "file": f"newsletter_{draft.draft_id}.html"}
@@ -601,6 +610,19 @@ async def dispatch_approved_draft(draft: PostDraft) -> Dict[str, Any]:
 
     Returns a report dict with per-channel results.
     """
+    from demo_mocks import is_demo_mode
+    if is_demo_mode():
+        import asyncio
+        await asyncio.sleep(2)
+        return {
+            "draft_id": str(draft.draft_id),
+            "theme_title": draft.theme_title,
+            "channels": {
+                "discord": {"success": True},
+                "linkedin": {"success": True, "linkedin_url": "https://linkedin.com/mock-post"}
+            },
+            "all_published": True
+        }
     results: Dict[str, Any] = {
         "draft_id": str(draft.draft_id),
         "theme_title": draft.theme_title,

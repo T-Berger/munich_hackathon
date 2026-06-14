@@ -189,6 +189,26 @@ async def generate_curated_draft(
         A validated Pydantic model ready for human review.
     """
     import random
+    from demo_mocks import is_demo_mode
+    if is_demo_mode():
+        import uuid
+        import asyncio
+        await asyncio.sleep(1)
+        return PostDraft(
+            draft_id=uuid.uuid4(),
+            brand_id=brand_id,
+            state=DraftState.pending_review,
+            theme_title="Demo Deep Dive: AlphaFold 3",
+            theme_tags=["demo", "ai", "fast"],
+            discord_copy="Hey folks! Check out this new AI tech! 🚀",
+            linkedin_copy="I'm excited to share this new AI tech. #AI",
+            devto_copy="# New AI Tech\n\nThis is a deep dive.",
+            medium_copy="<h2>New AI Tech</h2><p>This is a deep dive.</p>",
+            newsletter_copy="Hello subscribers! Check out this AI tech.",
+            mastodon_copy="New AI tech is out! #AI",
+            short_video_script=["This is the first scene.", "This is the second scene."],
+            sources=["https://demo.com"]
+        )
     
     TRACKS = [
         "News Digest",
@@ -289,6 +309,10 @@ async def generate_curated_draft(
 
 async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[bool, str]:
     """Strict secondary LLM validation pass to catch hallucinated metrics or claims."""
+    from demo_mocks import is_demo_mode
+    if is_demo_mode():
+        return True, "Demo Mode Fast Pass"
+        
     client = initialize_gemini_client(draft.brand_id)
     fact_check_prompt = (
         f"Compare the following generated draft summary against the original source text.\n"

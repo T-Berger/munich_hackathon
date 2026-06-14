@@ -62,6 +62,11 @@ def auth0():
 
 async def verify_token(request: Request) -> dict:
     """Verify session cookie and return mapped user payload."""
+
+    from demo_mocks import is_demo_mode, get_mock_user_payload
+    if is_demo_mode():
+        return get_mock_user_payload()
+
     user = await auth0().get_user({"request": request})
     if not user:
         raise HTTPException(

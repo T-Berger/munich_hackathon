@@ -13,10 +13,13 @@ import aiosqlite
 from schemas.pydantic_models import AdminApprovalAction, DraftState, PostDraft
 
 import os
+import logging
 
 logger = logging.getLogger(__name__)
 
-GLOBAL_DB = "global_routing.db"
+DATA_DIR = "data"
+os.makedirs(DATA_DIR, exist_ok=True)
+GLOBAL_DB = os.path.join(DATA_DIR, "global_routing.db")
 
 class DraftStore:
     """Async-safe persistent store with strict Multi-Tenant DB isolation."""
@@ -37,7 +40,7 @@ class DraftStore:
             await db.commit()
 
     async def _init_tenant(self, brand_id: str):
-        db_path = f"tenant_{brand_id}.db"
+        db_path = os.path.join(DATA_DIR, f"tenant_{brand_id}.db")
         async with aiosqlite.connect(db_path) as db:
             # Only create table if not exists, do not DROP it!
             await db.execute(
@@ -78,7 +81,7 @@ class DraftStore:
             await db.commit()
             
         # 2. Save actual data in isolated tenant schema
-        db_path = f"tenant_{brand_id}.db"
+        db_path = os.path.join(DATA_DIR, f"tenant_{brand_id}.db")
         async with aiosqlite.connect(db_path) as db:
             await db.execute(
                 "INSERT OR REPLACE INTO drafts (id, state, created_at, data) VALUES (?, ?, ?, ?)",
@@ -135,7 +138,7 @@ class DraftStore:
         if not brand_id:
             return None
             
-        db_path = f"tenant_{brand_id}.db"
+        db_path = os.path.join(DATA_DIR, f"tenant_{brand_id}.db")
         if not os.path.exists(db_path):
             return None
             
@@ -163,7 +166,7 @@ class DraftStore:
                     target_brands = [row[0] for row in rows]
                     
         for b_id in target_brands:
-            db_path = f"tenant_{b_id}.db"
+            db_path = os.path.join(DATA_DIR, f"tenant_{b_id}.db")
             if not os.path.exists(db_path):
                 continue
                 
