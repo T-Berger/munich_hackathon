@@ -12,25 +12,38 @@ from typing import List, Optional
 import aiosqlite
 from schemas.pydantic_models import AdminApprovalAction, DraftState, PostDraft
 
+import os
+
 logger = logging.getLogger(__name__)
 
-DB_PATH = "ai_agent.db"
-
+GLOBAL_DB = "global_routing.db"
 
 class DraftStore:
-    """Async-safe persistent store for curated PostDraft objects."""
+    """Async-safe persistent store with strict Multi-Tenant DB isolation."""
 
     def __init__(self) -> None:
         pass
 
-    async def _init_db(self):
-        async with aiosqlite.connect(DB_PATH) as db:
-            await db.execute("DROP TABLE IF EXISTS drafts")
+    async def _init_global(self):
+        async with aiosqlite.connect(GLOBAL_DB) as db:
             await db.execute(
                 """
-                CREATE TABLE drafts (
+                CREATE TABLE IF NOT EXISTS draft_routing (
+                    draft_id TEXT PRIMARY KEY,
+                    brand_id TEXT
+                )
+                """
+            )
+            await db.commit()
+
+    async def _init_tenant(self, brand_id: str):
+        db_path = f"tenant_{brand_id}.db"
+        async with aiosqlite.connect(db_path) as db:
+            # Only create table if not exists, do not DROP it!
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS drafts (
                     id TEXT PRIMARY KEY,
-                    brand_id TEXT,
                     state TEXT,
                     created_at TEXT,
                     data TEXT
@@ -39,19 +52,38 @@ class DraftStore:
             )
             await db.commit()
 
+    async def _get_brand_for_draft(self, draft_id: str) -> Optional[str]:
+        await self._init_global()
+        async with aiosqlite.connect(GLOBAL_DB) as db:
+            async with db.execute("SELECT brand_id FROM draft_routing WHERE draft_id = ?", (draft_id,)) as cursor:
+                row = await cursor.fetchone()
+                return row[0] if row else None
+
     # ------------------------------------------------------------------
     # Write operations
     # ------------------------------------------------------------------
 
     async def save_draft(self, draft: PostDraft) -> PostDraft:
-        """Persist a new draft."""
-        await self._init_db()
-        async with aiosqlite.connect(DB_PATH) as db:
+        """Persist a new draft in isolated tenant DB."""
+        brand_id = draft.brand_id or "default"
+        await self._init_global()
+        await self._init_tenant(brand_id)
+        
+        # 1. Save routing info
+        async with aiosqlite.connect(GLOBAL_DB) as db:
             await db.execute(
-                "INSERT OR REPLACE INTO drafts (id, brand_id, state, created_at, data) VALUES (?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO draft_routing (draft_id, brand_id) VALUES (?, ?)",
+                (str(draft.draft_id), brand_id)
+            )
+            await db.commit()
+            
+        # 2. Save actual data in isolated tenant schema
+        db_path = f"tenant_{brand_id}.db"
+        async with aiosqlite.connect(db_path) as db:
+            await db.execute(
+                "INSERT OR REPLACE INTO drafts (id, state, created_at, data) VALUES (?, ?, ?, ?)",
                 (
                     str(draft.draft_id),
-                    draft.brand_id,
                     draft.state.value,
                     draft.created_at.isoformat(),
                     draft.model_dump_json(),
@@ -66,7 +98,6 @@ class DraftStore:
         if draft is None:
             return None
 
-        # Update state
         new_state = DraftState.approved if action.approved else DraftState.rejected
         updates = {"state": new_state}
         if action.edited_discord_copy is not None:
@@ -94,9 +125,17 @@ class DraftStore:
     # ------------------------------------------------------------------
 
     async def get_draft(self, draft_id: uuid.UUID) -> Optional[PostDraft]:
-        """Retrieve a single draft by ID."""
-        await self._init_db()
-        async with aiosqlite.connect(DB_PATH) as db:
+        """Retrieve a single draft by ID by resolving its tenant."""
+        brand_id = await self._get_brand_for_draft(str(draft_id))
+        if not brand_id:
+            return None
+            
+        db_path = f"tenant_{brand_id}.db"
+        if not os.path.exists(db_path):
+            return None
+            
+        await self._init_tenant(brand_id)
+        async with aiosqlite.connect(db_path) as db:
             async with db.execute("SELECT data FROM drafts WHERE id = ?", (str(draft_id),)) as cursor:
                 row = await cursor.fetchone()
                 if row:
@@ -104,23 +143,37 @@ class DraftStore:
         return None
 
     async def list_drafts(self, state: Optional[DraftState] = None, brand_id: Optional[str] = None) -> List[PostDraft]:
-        """Return all drafts, optionally filtered by state and brand_id."""
-        await self._init_db()
+        """Return all drafts. Scans all tenant DBs if brand_id is not specified."""
         drafts = []
-        async with aiosqlite.connect(DB_PATH) as db:
-            query = "SELECT data FROM drafts WHERE 1=1"
-            params = []
-            if state is not None:
-                query += " AND state = ?"
-                params.append(state.value)
-            if brand_id is not None:
-                query += " AND brand_id = ?"
-                params.append(brand_id)
-            query += " ORDER BY created_at DESC"
-            
-            async with db.execute(query, params) as cursor:
-                async for row in cursor:
-                    drafts.append(PostDraft.model_validate_json(row[0]))
+        
+        # If specific brand, just read that DB
+        target_brands = [brand_id] if brand_id else []
+        
+        # If no brand specified, scan global routing for active tenants
+        if not brand_id:
+            await self._init_global()
+            async with aiosqlite.connect(GLOBAL_DB) as db:
+                async with db.execute("SELECT DISTINCT brand_id FROM draft_routing") as cursor:
+                    rows = await cursor.fetchall()
+                    target_brands = [row[0] for row in rows]
+                    
+        for b_id in target_brands:
+            db_path = f"tenant_{b_id}.db"
+            if not os.path.exists(db_path):
+                continue
+                
+            await self._init_tenant(b_id)
+            async with aiosqlite.connect(db_path) as db:
+                query = "SELECT data FROM drafts WHERE 1=1"
+                params = []
+                if state is not None:
+                    query += " AND state = ?"
+                    params.append(state.value)
+                query += " ORDER BY created_at DESC"
+                
+                async with db.execute(query, params) as cursor:
+                    async for row in cursor:
+                        drafts.append(PostDraft.model_validate_json(row[0]))
         return drafts
 
 

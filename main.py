@@ -16,10 +16,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, BackgroundTasks, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 
+from auth import require_admin, require_editor
 from agents.crawler_agent import crawl_all_feeds, slm_classify_relevance
 from agents.curator_agent import cluster_articles, generate_curated_draft
 from agents.publisher_agent import dispatch_approved_draft
@@ -131,7 +132,7 @@ async def get_brands() -> Dict[str, Any]:
 
 
 @app.post("/api/crawl", tags=["Pipeline"], response_model=List[SourceArticle])
-async def trigger_crawl(brand_id: str = Query("default", description="Brand to crawl for")) -> List[SourceArticle]:
+async def trigger_crawl(brand_id: str = Query("default", description="Brand to crawl for"), user: dict = Depends(require_editor)) -> List[SourceArticle]:
     """Kick off an async feed crawl across all configured sources.
 
     Returns the list of relevant articles that passed the SLM gate.
@@ -147,7 +148,7 @@ async def trigger_crawl(brand_id: str = Query("default", description="Brand to c
 
 
 @app.post("/api/curate", tags=["Pipeline"], response_model=PostDraft)
-async def trigger_curation(article: SourceArticle) -> PostDraft:
+async def trigger_curation(article: SourceArticle, user: dict = Depends(require_editor)) -> PostDraft:
     """Generate a curated draft from a single SourceArticle.
 
     The draft is persisted in the in-memory store with state
@@ -172,13 +173,14 @@ async def trigger_curation(article: SourceArticle) -> PostDraft:
 async def list_drafts(
     state: Optional[DraftState] = Query(None, description="Filter by draft state"),
     brand_id: Optional[str] = Query(None, description="Filter by brand"),
+    user: dict = Depends(require_editor)
 ) -> List[PostDraft]:
     """Fetch all drafts, optionally filtered by lifecycle state and brand."""
     return await draft_store.list_drafts(state=state, brand_id=brand_id)
 
 
 @app.get("/api/drafts/{draft_id}", tags=["Admin"], response_model=PostDraft)
-async def get_draft(draft_id: uuid.UUID) -> PostDraft:
+async def get_draft(draft_id: uuid.UUID, user: dict = Depends(require_editor)) -> PostDraft:
     """Retrieve a single draft by its ID."""
     draft = await draft_store.get_draft(draft_id)
     if draft is None:
@@ -196,9 +198,9 @@ class RefinementRequest(BaseModel):
     blog_copy: Optional[str] = None
 
 
-@app.post("/api/drafts/{draft_id}/refine", tags=["Admin"], response_model=PostDraft)
-async def refine_draft(draft_id: uuid.UUID, req: RefinementRequest) -> PostDraft:
-    """Refining draft copies using Gemini based on a user prompt/instruction."""
+@app.post("/api/drafts/{draft_id}/refine", tags=["Human-in-the-Loop"])
+async def refine_draft_endpoint(draft_id: uuid.UUID, req: RefinementRequest, user: dict = Depends(require_editor)) -> PostDraft:
+    """Editors and Admins can refine draft copies with specific instructions."""
     draft = await draft_store.get_draft(draft_id)
     if draft is None:
         raise HTTPException(status_code=404, detail="Draft not found")
@@ -227,12 +229,13 @@ async def refine_draft(draft_id: uuid.UUID, req: RefinementRequest) -> PostDraft
 
 @app.post(
     "/api/drafts/{draft_id}/action",
-    tags=["Admin"],
+    tags=["Human-in-the-Loop"],
     response_model=Dict[str, Any],
 )
 async def apply_admin_action(
     draft_id: uuid.UUID,
     action: AdminApprovalAction,
+    user: dict = Depends(require_admin)
 ) -> Dict[str, Any]:
     """Apply an admin approval or rejection action to a draft.
 
@@ -269,7 +272,7 @@ async def apply_admin_action(
 
 
 @app.post("/api/drafts/{draft_id}/reject", tags=["Admin"], response_model=Dict[str, Any])
-async def reject_draft(draft_id: uuid.UUID) -> Dict[str, Any]:
+async def reject_draft(draft_id: uuid.UUID, user: dict = Depends(require_editor)) -> Dict[str, Any]:
     """Reject a draft and log feedback for Pioneer Adaptive Inference."""
     draft = await draft_store.get_draft(draft_id)
     if draft is None:
@@ -295,7 +298,7 @@ async def reject_draft(draft_id: uuid.UUID) -> Dict[str, Any]:
 
 
 @app.post("/api/pipeline/run", tags=["Pipeline"])
-async def run_full_pipeline(brand_id: str = Query("default", description="Brand to crawl for")) -> Dict[str, Any]:
+async def run_full_pipeline(brand_id: str = Query("default", description="Brand to crawl for"), user: dict = Depends(require_editor)) -> Dict[str, Any]:
     """Execute the full crawl → curate pipeline in one shot.
 
     Drafts are saved with ``pending_review`` state and must still be
@@ -378,8 +381,10 @@ async def run_full_pipeline(brand_id: str = Query("default", description="Brand 
 
 
 @app.post("/api/brands", tags=["Brands"])
-async def create_brand(payload: dict) -> dict:
+async def create_brand(payload: dict, user: dict = Depends(require_admin)) -> dict:
     """Register a new brand on the fly."""
+    import json
+    import os
     if not os.path.exists("config/brands.json"):
         brands = {}
     else:
@@ -408,8 +413,10 @@ async def create_brand(payload: dict) -> dict:
 
 
 @app.put("/api/brands/{brand_id}", tags=["Brands"])
-async def update_brand(brand_id: str, payload: dict) -> dict:
-    """Update brand settings in config/brands.json."""
+async def update_brand(brand_id: str, payload: dict, user: dict = Depends(require_admin)) -> dict:
+    """Update brand settings in config/brands.json. Admin only."""
+    import json
+    import os
     if not os.path.exists("config/brands.json"):
         raise HTTPException(status_code=404, detail="Brands config not found.")
     
