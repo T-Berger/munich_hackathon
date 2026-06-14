@@ -195,6 +195,53 @@ async def get_brands(user: dict = Depends(verify_token)) -> Dict[str, Any]:
         }
     return user_brands
 
+@app.post("/api/brands/{brand_id}/recommend-feeds", tags=["System"])
+async def recommend_feeds(brand_id: str, user: dict = Depends(verify_token)):
+    """Use AI to recommend high-quality RSS feeds for the brand."""
+    import json
+    import os
+    from google import genai
+    from schemas.pydantic_models import FeedRecommendations
+    
+    # Get brand
+    brands = await get_brands(user)
+    if brand_id not in brands:
+        raise HTTPException(status_code=404, detail="Brand not found")
+        
+    brand = brands[brand_id]
+    name = brand.get("name", brand_id)
+    system_prompt = brand.get("system_prompt", "")
+    seo_pillars = brand.get("seo_pillars", [])
+    
+    prompt = f"""You are an expert AI content marketer and feed researcher.
+    Based on the following brand profile, recommend 3 to 5 highly relevant, high-quality, real RSS feed URLs that would be perfect sources of news and articles.
+    Examples of good sources: Arxiv categories, Reddit RSS feeds, official tech blogs (OpenAI, Hugging Face), Medium tags, or authoritative news sites.
+    
+    Brand Name: {name}
+    Brand Theme/Tone: {system_prompt}
+    SEO Pillars/Topics: {', '.join(seo_pillars)}
+    
+    Return the response as a JSON list of objects with 'label' and 'url'. Make sure the URLs are actual valid RSS or Atom feeds if possible.
+    """
+    
+    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+    response = client.models.generate_content(
+        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        contents=prompt,
+        config=genai.types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=FeedRecommendations,
+            temperature=0.4
+        )
+    )
+    
+    try:
+        data = json.loads(response.text)
+        return data.get("feeds", [])
+    except Exception as e:
+        logger.error(f"Failed to parse recommendations: {e}")
+        return []
+
 # ---------------------------------------------------------------------------
 # Phase 1 – Crawl
 # ---------------------------------------------------------------------------
@@ -300,7 +347,6 @@ async def trigger_video_generation(draft_id: uuid.UUID, user: dict = Depends(req
     draft = await draft_store.get_draft(draft_id)
     if draft is None:
         raise HTTPException(status_code=404, detail="Draft not found")
-        
     from agents.curator_agent import generate_video
     try:
         video_url = await generate_video(draft.theme_title, draft.theme_tags, brand_id=draft.brand_id, image_url=str(draft.cover_image_url) if draft.cover_image_url else None)

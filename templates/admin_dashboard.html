@@ -644,7 +644,10 @@
             <input type="text" id="edit-brand-seo">
         </div>
         <div class="form-group">
-            <label>Custom Feed Sources</label>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                <label style="margin-bottom: 0;">Custom Feed Sources</label>
+                <button class="btn-primary" type="button" onclick="autoDiscoverFeeds()" id="btn-discover-feeds" style="font-size: 0.75rem; padding: 0.3rem 0.6rem;">✨ Auto-Discover Feeds</button>
+            </div>
             <div id="edit-brand-feeds-container" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;"></div>
             <div style="display: flex; gap: 0.5rem;">
                 <input type="text" id="new-feed-label" placeholder="Feed Label (e.g. arXiv)" style="flex: 1;">
@@ -737,6 +740,11 @@ let allBrands = {};
 async function loadBrands() {
     try {
         const res = await fetch(API + '/api/brands');
+        if (res.status === 401) {
+            toast('Session expired. Please log in.', 'error');
+            setTimeout(() => window.location.href = '/login', 2000);
+            return;
+        }
         allBrands = await res.json();
         const sel = document.getElementById('brandSelector');
         sel.replaceChildren();
@@ -946,7 +954,7 @@ function renderDrafts(drafts) {
                 <button class="btn-reject" onclick="approveReject('${d.draft_id}', false)">❌ Reject</button>
             </div>` : ''}
         </div>
-    `).join('');
+    `).join(''));
 }
 
 function esc(s) {
@@ -954,6 +962,25 @@ function esc(s) {
     const d = document.createElement('div');
     d.textContent = s;
     return d.innerHTML;
+}
+
+async function generateVideo(draftId) {
+    const btn = document.getElementById(`btn-video-${draftId}`);
+    if (!btn) return;
+    
+    btn.innerHTML = '<span class="spinner" style="width: 12px; height: 12px;"></span> Generating Media via Fal.ai (takes ~30s)...';
+    btn.disabled = true;
+    
+    try {
+        const res = await fetch(API + '/api/drafts/' + draftId + '/generate-video', { method: 'POST' });
+        if (!res.ok) throw new Error(await res.text());
+        toast('Video generated successfully!', 'success');
+        loadDrafts();
+    } catch (e) {
+        toast('Video generation failed: ' + e.message, 'error');
+        btn.innerHTML = '✨ Generate Video with Fal.ai';
+        btn.disabled = false;
+    }
 }
 
 async function approveReject(draftId, approved) {
@@ -1285,6 +1312,33 @@ function addFeedSource() {
 function removeFeedSource(idx) {
     currentFeeds.splice(idx, 1);
     renderFeeds();
+}
+
+async function autoDiscoverFeeds() {
+    const brandId = document.getElementById('brandSelector').value;
+    const btn = document.getElementById('btn-discover-feeds');
+    
+    btn.innerHTML = '<span class="spinner" style="width: 12px; height: 12px;"></span> Discovering...';
+    btn.disabled = true;
+    
+    try {
+        const res = await fetch(API + '/api/brands/' + brandId + '/recommend-feeds', { method: 'POST' });
+        if (!res.ok) throw new Error(await res.text());
+        const feeds = await res.json();
+        
+        if (feeds && feeds.length > 0) {
+            feeds.forEach(f => currentFeeds.push({ label: f.label, url: f.url, origin: 'AI Discovered' }));
+            renderFeeds();
+            toast(`Discovered ${feeds.length} new feeds! Remember to Save Changes.`, 'success');
+        } else {
+            toast('No feeds discovered.', 'info');
+        }
+    } catch (e) {
+        toast('Auto-Discovery failed: ' + e.message, 'error');
+    } finally {
+        btn.innerHTML = '✨ Auto-Discover Feeds';
+        btn.disabled = false;
+    }
 }
 
 function openNewBrandModal() {

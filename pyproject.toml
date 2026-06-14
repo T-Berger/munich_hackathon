@@ -21,7 +21,6 @@ dependencies = [
     "gtts>=2.5.4",
     "playwright>=1.60.0",
     "playwright-stealth>=2.0.3",
-    "chromadb>=0.6.0",
     "python-jose[cryptography]>=3.3.0",
     "slack_sdk>=3.30.0",
     "elevenlabs>=1.4.0",
@@ -60,3 +59,8 @@ ignore = ["D100"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.15.17",
+]

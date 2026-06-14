@@ -144,3 +144,10 @@ class AdminApprovalAction(BaseModel):
     edited_cover_image_url: Optional[HttpUrl] = None
     feedback_notes: Optional[str] = None
     decided_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class FeedRecommendation(BaseModel):
+    label: str
+    url: str
+
+class FeedRecommendations(BaseModel):
+    feeds: List[FeedRecommendation]
