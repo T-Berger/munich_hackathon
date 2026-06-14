@@ -1,4 +1,4 @@
-"""MunichNLP – Persistent SQLite drafts database.
+"""White-label – Persistent SQLite drafts database.
 
 Provides an asyncio-compatible persistence layer for storing and querying
 PostDraft objects using aiosqlite. Replaces the in-memory mock_db.
@@ -14,7 +14,7 @@ from schemas.pydantic_models import AdminApprovalAction, DraftState, PostDraft
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = "munichnlp.db"
+DB_PATH = "ai_agent.db"
 
 
 class DraftStore:

@@ -1,4 +1,4 @@
-# MunichNLP Curated Social Media Agent 🧠
+# White-Label AI Curated Social Media Agent 🧠
 
 > Multi-agent pipeline for aggregating, curating, and publishing NLP/AI content — built for the **{Tech: Europe} Munich AI Hackathon** under the **Atira** (Agent–Human Orchestration) track.
 
@@ -7,7 +7,7 @@
 1. **Autonomous Crawling:** `APScheduler` kicks off background jobs every morning at 08:00 AM to fetch arXiv, HuggingFace, Reddit, and Substack.
 2. **Classifies & Learns:** Uses Pioneer/Fastino SLM for sub-second structured entity extraction. Rejected posts are fed into an Adaptive Inference Loop (`pioneer_feedback.jsonl`) to train the model.
 3. **Multi-Track Curation:** Google Gemini (`gemini-2.5-flash`) dynamically switches between "News Digest", "Deep Dive", "Tool Spotlight", and "Interactive Flashcard" formats while injecting random vibes (Hype, Academic, Casual). It also extracts 4-line scripts for **TikTok/Reels** content!
-4. **Persistent Storage:** All drafts are permanently saved into an `aiosqlite` database (`munichnlp.db`) with Semantic Deduplication to prevent spamming.
+4. **Persistent Storage:** All drafts are permanently saved into an `aiosqlite` database (`White-Label AI.db`) with Semantic Deduplication to prevent spamming.
 5. **Human-in-the-loop Publishing:** The admin dashboard allows for 1-click approvals, instantly dispatching visually stunning `fal.ai` media posts to Discord, Newsletter, Twitter, and LinkedIn (with a smart "See-More" Flashcard fold). It features an interactive **CSS Short-Form Video Player** previewing generated video scripts!
 
 ## 🏗️ Architecture
@@ -28,7 +28,7 @@ CrawlerAgent → SLM Gate → CuratorAgent (Gemini) → Admin Dashboard → Publ
 
 ```bash
 # Clone & enter the project
-cd munichnlp-social-agent
+cd White-Label AI-social-agent
 
 # Install dependencies with uv
 uv sync
@@ -108,7 +108,7 @@ uv run pytest -v
 | CI/CD | GitHub Actions |
 | Container | Docker (multi-stage) |
 
-## 🤝 MunichNLP Community
+## 🤝 White-Label AI Community
 
 Founded May 2022 · 1,000+ members · Discord, LinkedIn, Meetup
 

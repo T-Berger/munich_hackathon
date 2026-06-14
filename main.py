@@ -1,5 +1,5 @@
 # ruff: noqa: E501, E402
-"""MunichNLP Curated Social Media Agent – FastAPI Application.
+"""White-label Curated Social Media Agent – FastAPI Application.
 
 Mounts the administrative review dashboard and orchestrates the
 three-phase pipeline: Crawl → Curate → Approve → Publish.
@@ -40,7 +40,7 @@ logging.basicConfig(
     format="%(asctime)s │ %(name)-28s │ %(levelname)-7s │ %(message)s",
     datefmt="%H:%M:%S",
 )
-logger = logging.getLogger("munichnlp")
+logger = logging.getLogger("curator_agent")
 
 
 # ---------------------------------------------------------------------------
@@ -54,7 +54,7 @@ scheduler = AsyncIOScheduler()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):  # noqa: ARG001
-    logger.info("🚀  MunichNLP Social Agent starting up …")
+    logger.info("🚀  AI Social Agent starting up …")
     
     # Initialize SQLite database schema
     from db.database import draft_store
@@ -68,7 +68,7 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
     yield
     
     scheduler.shutdown()
-    logger.info("👋  MunichNLP Social Agent shutting down.")
+    logger.info("👋  AI Social Agent shutting down.")
 
 
 # ---------------------------------------------------------------------------
@@ -76,12 +76,12 @@ async def lifespan(app: FastAPI):  # noqa: ARG001
 # ---------------------------------------------------------------------------
 
 app = FastAPI(
-    title="MunichNLP Curated Social Media Agent",
+    title="Curated Social Media Agent",
+    version="5.0.0",
     description=(
-        "Multi-agent pipeline for aggregating, curating, and publishing "
-        "NLP/AI content for the MunichNLP community."
+        "Orchestrates scraping, AI summarisation, and multi-channel publication of "
+        "NLP/AI content for the target community."
     ),
-    version="0.1.0",
     lifespan=lifespan,
 )
 
@@ -102,7 +102,7 @@ app.add_middleware(
 @app.get("/health", tags=["System"])
 async def health_check() -> Dict[str, str]:
     """Basic liveness probe."""
-    return {"status": "ok", "service": "munichnlp-social-agent"}
+    return {"status": "ok", "service": "ai-social-agent"}
 
 
 # ---------------------------------------------------------------------------
@@ -118,8 +118,8 @@ async def get_brands() -> Dict[str, Any]:
         with open("config/brands.json", "r") as f:
             return json.load(f)
     return {
-        "munichnlp": {
-            "name": "MunichNLP",
+        "default": {
+            "name": "Default Brand",
             "system_prompt": "Fallback",
             "env_overrides": {}
         }
@@ -131,7 +131,7 @@ async def get_brands() -> Dict[str, Any]:
 
 
 @app.post("/api/crawl", tags=["Pipeline"], response_model=List[SourceArticle])
-async def trigger_crawl(brand_id: str = Query("munichnlp", description="Brand to crawl for")) -> List[SourceArticle]:
+async def trigger_crawl(brand_id: str = Query("default", description="Brand to crawl for")) -> List[SourceArticle]:
     """Kick off an async feed crawl across all configured sources.
 
     Returns the list of relevant articles that passed the SLM gate.
@@ -295,7 +295,7 @@ async def reject_draft(draft_id: uuid.UUID) -> Dict[str, Any]:
 
 
 @app.post("/api/pipeline/run", tags=["Pipeline"])
-async def run_full_pipeline(brand_id: str = Query("munichnlp", description="Brand to crawl for")) -> Dict[str, Any]:
+async def run_full_pipeline(brand_id: str = Query("default", description="Brand to crawl for")) -> Dict[str, Any]:
     """Execute the full crawl → curate pipeline in one shot.
 
     Drafts are saved with ``pending_review`` state and must still be
@@ -413,7 +413,7 @@ async def admin_dashboard() -> str:
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>MunichNLP Agent – Admin Dashboard</title>
+    <title>AI Agent – Admin Dashboard</title>
     <style>
         :root {
             --bg: #0f1117;
@@ -933,10 +933,10 @@ async def admin_dashboard() -> str:
 <body>
 
 <header>
-    <h1>🧠 MunichNLP Agent Dashboard</h1>
+    <h1>🧠 AI Agent Dashboard</h1>
     <div style="display: flex; gap: 1rem; align-items: center;">
         <select id="brandSelector" onchange="loadDrafts()" style="background: var(--surface2); color: var(--text); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 0.4rem 0.8rem; font-family: var(--font); font-weight: 600;">
-            <option value="munichnlp">MunichNLP</option>
+            <option value="default">Default Brand</option>
         </select>
         <button class="btn-secondary" onclick="openBrandSettings()" style="padding: 0.4rem 0.8rem;">⚙️ Brand Settings</button>
         <span class="badge">Hackathon MVP</span>

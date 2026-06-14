@@ -1,4 +1,4 @@
-"""MunichNLP persistence package."""
+"""White-label persistence package."""
 
 from db.mock_db import DraftStore, draft_store
 

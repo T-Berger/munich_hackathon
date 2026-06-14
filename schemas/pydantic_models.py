@@ -50,7 +50,7 @@ class SourceArticle(BaseModel):
     """A single scraped content item from any feed source."""
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4)
-    brand_id: str = Field(default="munichnlp", description="The tenant/brand this article belongs to")
+    brand_id: str = Field(default="default", description="The tenant/brand this article belongs to")
     origin: ContentOrigin = Field(
         ..., description="E.g., Substack, Twitter, YouTube, Reddit, Blog"
     )
@@ -79,7 +79,7 @@ class PostDraft(BaseModel):
     """A curated post draft ready for human review."""
 
     draft_id: uuid.UUID = Field(default_factory=uuid.uuid4)
-    brand_id: str = Field(default="munichnlp", description="The tenant/brand this draft belongs to")
+    brand_id: str = Field(default="default", description="The tenant/brand this draft belongs to")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     state: DraftState = Field(default=DraftState.pending_review)
     theme_title: str = Field(..., description="Headline summarising the grouped topic")
@@ -124,7 +124,7 @@ class AdminApprovalAction(BaseModel):
     """Payload sent by a human admin to approve or reject a draft."""
 
     draft_id: uuid.UUID
-    brand_id: str = Field(default="munichnlp", description="The tenant/brand performing the approval")
+    brand_id: str = Field(default="default", description="The tenant/brand performing the approval")
     approver_username: str
     approved: bool
     edited_discord_copy: Optional[str] = None

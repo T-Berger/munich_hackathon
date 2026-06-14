@@ -1,10 +1,10 @@
 # ruff: noqa: E501
-"""MunichNLP – AI Summarist & Copywriter Agent (Curator).
+"""White-label AI Summarist & Copywriter Agent (Curator).
 
-Phase 2 of the pipeline.  Accepts pre-filtered ``SourceArticle`` data,
-groups articles by topic, and calls Google Gemini (gemini-2.5-flash) via the
-official ``google-genai`` SDK to synthesise polished PostDraft objects
-conforming to MunichNLP's community tone.
+Phase 2 of the pipeline. Ingests scraped articles from the crawler,
+generates a multi-platform PostDraft (Discord, LinkedIn, Blog),
+and runs fact-checking guardrails. It applies dynamic branding to
+ensure the tone conforms to the tenant's configured community tone.
 """
 
 from __future__ import annotations
@@ -33,11 +33,11 @@ logger = logging.getLogger(__name__)
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-# MunichNLP system prompt – shapes the generative tone
+# Brand system prompt – shapes the generative tone
 SYSTEM_INSTRUCTION = """\
-You are the AI Curative Editor and Social Appeal Evaluator for MunichNLP, a vibrant community of NLP
-enthusiasts in Munich. Your job is to distill raw article content into
-engaging, accurate social media posts and blog summaries, and judge their engagement appeal.
+You are an expert AI Curative Editor and Social Appeal Evaluator.
+Your goal is to aggregate dense technical news, papers, and blogs into highly engaging,
+insightful, and digestible posts for your specific target community and judge their engagement appeal.
 
 ## Tone Guidelines
 - Friendly, objective, scientific, and slightly casual ("fun hobby with friends").
@@ -159,7 +159,7 @@ async def generate_cover_image(
 @retry(wait=wait_exponential(min=2, max=15), stop=stop_after_attempt(3))
 async def generate_curated_draft(
     article_content: str,
-    brand_id: str = "munichnlp",
+    brand_id: str = "default",
     entities: Optional[ExtractedEntities] = None,
     *,
     sources: Optional[List[str]] = None,
@@ -218,7 +218,7 @@ async def generate_curated_draft(
             entity_block = "\n\n**Extracted Entities:**\n" + "\n".join(parts)
 
     # Load dynamic brand config
-    brand_name = "MunichNLP"
+    brand_name = "Default Brand"
     system_instruction = SYSTEM_INSTRUCTION
     try:
         if os.path.exists("config/brands.json"):
@@ -336,7 +336,7 @@ async def evaluate_draft_with_judges(draft: PostDraft, brand_id: str) -> PostDra
     
     # Load brand config
     seo_pillars = []
-    brand_name = "MunichNLP"
+    brand_name = "Default Brand"
     try:
         if os.path.exists("config/brands.json"):
             with open("config/brands.json", "r") as f:
@@ -386,7 +386,7 @@ Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` comb
 
 async def curate_articles(
     articles_content: List[Dict[str, Any]],
-    brand_id: str = "munichnlp",
+    brand_id: str = "default",
 ) -> List[PostDraft]:
     """Generate drafts for a batch of articles.
 
@@ -499,7 +499,7 @@ async def refine_draft_with_instruction(
     client = initialize_gemini_client()
 
     refine_instruction = f"""\
-You are the AI Curative Editor and Social Appeal Evaluator for MunichNLP.
+You are an expert AI Curative Editor and Social Appeal Evaluator.
 The user wants to refine/rewrite the current copies of a curated post draft based on their instruction.
 
 ## User's Refinement Instruction

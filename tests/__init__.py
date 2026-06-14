@@ -1,1 +1,1 @@
-"""MunichNLP test suite package."""
+"""White-label test suite package."""

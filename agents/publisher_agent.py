@@ -1,4 +1,4 @@
-"""MunichNLP – Outbound Delivery Agent (Publisher).
+"""White-label – Outbound Delivery Agent (Publisher).
 
 Phase 3 of the pipeline.  Dispatches approved ``PostDraft`` objects to
 Discord (via webhook) and LinkedIn (via REST API).  Only fires when an
@@ -52,7 +52,7 @@ def get_brand_env(brand_id: str, key: str, default: str) -> str:
 
 
 async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
-    """Send a rich embed to the MunichNLP Discord channel.
+    """Send a rich embed to the configured Discord channel.
 
     Returns a dict with ``success`` bool and optional ``error`` message.
     """
@@ -86,7 +86,7 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
             },
         ],
         "footer": {
-            "text": "MunichNLP Curated Agent • Automated with 💙",
+            "text": "Curated AI Agent • Automated with 💙",
         },
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -95,7 +95,7 @@ async def publish_to_discord(draft: PostDraft) -> Dict[str, Any]:
         embed["image"] = {"url": str(draft.cover_image_url)}
 
     payload = {
-        "username": "MunichNLP Bot",
+        "username": "AI Curator Bot",
         "embeds": [embed],
     }
 
@@ -317,7 +317,7 @@ async def publish_to_newsletter(draft: PostDraft) -> Dict[str, Any]:
 <body>
 <div class="container">
   <div class="header">
-    <h1>MunichNLP Weekly Digest</h1>
+    <h1>Weekly Digest</h1>
   </div>
   {f'<img src="{draft.cover_image_url}" class="cover-image" alt="Cover"/>' if draft.cover_image_url else ''}
   <div class="content">
@@ -327,7 +327,7 @@ async def publish_to_newsletter(draft: PostDraft) -> Dict[str, Any]:
     {draft.blog_copy.replace(chr(10), '<br>')}
   </div>
   <div class="footer">
-    Sent with 💙 by the MunichNLP Agent.<br>
+    Sent with 💙 by the AI Curator Agent.<br>
     You are receiving this because you're subscribed to our Dev.to or Meetup groups.
   </div>
 </div>

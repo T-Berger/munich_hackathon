@@ -1,4 +1,4 @@
-"""MunichNLP – Thread-safe in-memory drafts database.
+"""White-label – Thread-safe in-memory drafts database.
 
 Provides a lightweight, asyncio-compatible persistence layer for storing
 and querying PostDraft objects.  Designed for hackathon speed; swap the

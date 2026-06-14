@@ -1,6 +1,6 @@
 # Munich NLP - Curated Social Media Agent Specification
 
-Welcome to the official **MunichNLP Curated Social Media Agent Specification (HACKATHON_SPEC.md)**. This document serves as the ground-truth blueprint for our multi-agent pipeline as we build a production-ready, pure-Python orchestration harness.
+Welcome to the official **White-Label AI Curated Social Media Agent Specification (HACKATHON_SPEC.md)**. This document serves as the ground-truth blueprint for our multi-agent pipeline as we build a production-ready, pure-Python orchestration harness.
 
 ---
 
@@ -8,8 +8,8 @@ Welcome to the official **MunichNLP Curated Social Media Agent Specification (HA
 
 - **Event**: {Tech: Europe} Munich AI Hackathon
 - **Target Track**: Atira – Agent and Human Orchestration
-- **Community Partner**: MunichNLP (Founded May 2022, 1,000+ members across Discord, LinkedIn, and Meetup)
-- **High-Ownership Goal**: Assist the MunichNLP Orga Team by automating the "Social Media Content Curator" role. The agent aggregates top-quality, science-oriented news, papers, blogs, Substacks, Twitter/X, and Reddit posts, processes them using generative AI intelligence, and publishes summaries to Discord and LinkedIn *only after* a human admin reviews and approves the post.
+- **Community Partner**: White-Label AI (Founded May 2022, 1,000+ members across Discord, LinkedIn, and Meetup)
+- **High-Ownership Goal**: Assist the White-Label AI Orga Team by automating the "Social Media Content Curator" role. The agent aggregates top-quality, science-oriented news, papers, blogs, Substacks, Twitter/X, and Reddit posts, processes them using generative AI intelligence, and publishes summaries to Discord and LinkedIn *only after* a human admin reviews and approves the post.
 
 ### 📐 Pure Python Stack Mandates
 
@@ -103,7 +103,7 @@ class AdminApprovalAction(BaseModel):
 ## 🤖 Detailed Agent Profiles
 
 ### Agent 1: Feed Crawler Agent (`crawler_agent`)
-- **Role**: Continuously crawls designated MunichNLP sources (RSS feeds and trending reddit subreddits), and runs dynamic Tavily searches.
+- **Role**: Continuously crawls designated White-Label AI sources (RSS feeds and trending reddit subreddits), and runs dynamic Tavily searches.
 - **Required Tools**: `tavily-python` Search API, custom RSS parsers, Pioneer/Fastino structured SLM extraction, `Playwright` for headless browsing.
 - **Workflow**: Retrieves raw inputs, runs sub-second structured entity extraction using Pioneer GLiNER2. If APIs or feeds block requests (403 Forbidden), it automatically falls back to mimicking human behavior via a Playwright Chromium headless browser to bypass basic anti-bot limits. Writes validated `SourceArticle` structures.
 - **Human Handover Checkpoint**: Triggers error alerts to the system admin if target feeds are blocked or rate limits require credential rotating.
@@ -112,7 +112,7 @@ class AdminApprovalAction(BaseModel):
 - **Role**: Sifts through high-relevance scraped articles, clusters related feeds discussing the same breakthrough/event semantically, writes polished Discord, concise LinkedIn nutshell posts, and structured Blog posts, and supports dynamic copy refinement.
 - **Required Tools**: Google DeepMind `google-genai` server-side SDK, fal.ai image generation (with robust curated fallback).
 - **System Prompt Guidelines**: 
-  > You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.
+  > You are the AI Curative Editor for White-Label AI. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.
 - **Fact-Checking Guardrail**: Implements a strict secondary LLM validation pass (`verify_draft_facts`). Any hallucinated metrics or claims trigger an automatic rewrite loop before human review.
 - **Input/Output Channel**: Ingests `List[SourceArticle]` (clustered groups); yields a fully formed `PostDraft` structure.
 - **Multi-Tenant White-Labeling**: Orchestrates multiple brands out of the box via `config/brands.json`. It dynamically injects the brand's identity system prompt over the default instruction.
@@ -143,9 +143,9 @@ class AdminApprovalAction(BaseModel):
 ### 1. Unified Dependency Blueprint (`pyproject.toml`)
 ```toml
 [project]
-name = "munichnlp-social-agent"
+name = "White-Label AI-social-agent"
 version = "0.1.0"
-description = "Curated Web Agent & Human-in-the-Loop Curator pipeline for MunichNLP"
+description = "Curated Web Agent & Human-in-the-Loop Curator pipeline for White-Label AI"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

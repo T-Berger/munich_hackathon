@@ -23,7 +23,7 @@ def _make_draft(**overrides) -> PostDraft:
     defaults = {
         "theme_title": "Test Digest",
         "summary_short": "A test summary.",
-        "discord_copy": "**MunichNLP** test post",
+        "discord_copy": "**Brand** test post",
         "linkedin_copy": "Test LinkedIn post.",
         "theme_tags": ["test"],
     }
@@ -91,7 +91,7 @@ async def test_apply_rejection_action():
         draft_id=draft.draft_id,
         approver_username="reviewer",
         approved=False,
-        feedback_notes="Off-topic for MunichNLP.",
+        feedback_notes="Off-topic for the community.",
     )
     updated = await store.apply_action(action)
     assert updated is not None

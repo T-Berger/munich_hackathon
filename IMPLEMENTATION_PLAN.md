@@ -1,4 +1,4 @@
-# MunichNLP Curated Social Media Agent – Phase-Wise Implementation Plan
+# White-Label AI Curated Social Media Agent – Phase-Wise Implementation Plan
 
 This document outlines the directory structure of our target pure-Python codebase, a structured phase-wise roadmap, and draft unit testing templates to ensure standard Quality Assurance loops in CI/CD.
 
@@ -9,7 +9,7 @@ This document outlines the directory structure of our target pure-Python codebas
 To maintain high ownership, maintainability, and clean separation of concerns, the Python codebase is organized into modular directories:
 
 ```
-munichnlp-social-agent/
+White-Label AI-social-agent/
 ├── .devcontainer/
 │   └── devcontainer.json       # Configured interpreter scopes with docker-in-docker
 ├── .github/
@@ -50,7 +50,7 @@ The pipeline is implemented sequentially across three core engineering phases:
 4. **Context Grounding**: If the text contains unknown technical vocabulary, trigger a rapid Tavily search query request to gather GitHub README reference context and add it to the scraper payload.
 
 ### Phase 2: Gemini Synthesis & Structured Draft Generation (Gemini)
-1. **Prompt Design**: Compose strict system instructions emphasizing MunichNLP's community values (casual, scientifically accurate, high clarity, peer-to-peer hobby tone, zero business fluff).
+1. **Prompt Design**: Compose strict system instructions emphasizing White-Label AI's community values (casual, scientifically accurate, high clarity, peer-to-peer hobby tone, zero business fluff).
 2. **Schema Binding**: Enforce structured outputs by supplying the Pydantic `PostDraft` schema directly to Gemini using the `google-genai` Python SDK.
 3. **Draft Storage**: Queue validated draft models inside `db/mock_db.py` with an initial `state` of `pending_review`.
 
@@ -105,7 +105,7 @@ async def test_generate_curated_draft_success():
         "theme_title": "Cross-lingual Alignment Speedups",
         "original_sources": ["https://example.com/nlp-breakthrough"],
         "summary_short": "A breakthrough model optimizing multilingual alignment metrics.",
-        "discord_copy": "**MunichNLP Digest**\\n\\nNew alignment scaling paradigm! Check out repository: https://github.com/example/multilingual-llm",
+        "discord_copy": "**White-Label AI Digest**\\n\\nNew alignment scaling paradigm! Check out repository: https://github.com/example/multilingual-llm",
         "linkedin_copy": "Fascinating new approach to multilingual scaling. Real-world benchmarks included.",
         "theme_tags": ["NLP", "Multilingual", "LLM"]
     }"""
@@ -122,7 +122,7 @@ async def test_generate_curated_draft_success():
         assert isinstance(result_draft, PostDraft)
         assert result_draft.theme_title == "Cross-lingual Alignment Speedups"
         assert len(result_draft.theme_tags) == 3
-        assert "MunichNLP" in result_draft.discord_copy
+        assert "White-Label AI" in result_draft.discord_copy
 ```
 
 To run lints and execution test suites locally inside the Docker toolbox or through VS Code, execute:

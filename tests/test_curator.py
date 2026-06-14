@@ -31,7 +31,7 @@ async def test_generate_curated_draft_success():
         "original_sources": ["https://example.com/nlp-breakthrough"],
         "summary_short": "A breakthrough model optimizing multilingual alignment.",
         "discord_copy": (
-            "**MunichNLP Digest**\n\nNew alignment scaling paradigm! "
+            "**Weekly Digest**\n\nNew alignment scaling paradigm! "
             "Check out: https://github.com/example/multilingual-llm"
         ),
         "linkedin_copy": (
@@ -64,7 +64,7 @@ async def test_generate_curated_draft_success():
         assert isinstance(draft, PostDraft)
         assert draft.theme_title == "Cross-lingual Alignment Speedups"
         assert len(draft.theme_tags) == 3
-        assert "MunichNLP" in draft.discord_copy
+        assert "Digest" in draft.discord_copy
         assert draft.social_appeal_score == 0.85
         assert draft.appeal_feedback == "Great hooks and formatting."
         assert draft.flashcard_question == "What is the primary advantage of RoPE?"

@@ -1,7 +1,7 @@
 {
-  "munichnlp": {
-    "name": "MunichNLP",
-    "system_prompt": "You are the AI Curative Editor for MunichNLP. Keep the tone friendly, objective, scientific, and slightly casual (think 'fun hobby with friends'). Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.",
+  "default": {
+    "name": "Default Brand",
+    "system_prompt": "You are the AI Curative Editor for this brand. Keep the tone friendly, objective, scientific, and slightly casual. Avoid corporate jargon or excessive marketing hashtags. Craft concise, bulleted Discord and punchy LinkedIn nutshell summaries, along with detailed structured Blog post copies.",
     "seo_pillars": ["Open Source AI", "Local LLMs", "Munich Tech Community", "Agentic Systems"],
     "custom_feeds": [
       {

@@ -1,5 +1,5 @@
 # ruff: noqa: E501, E402
-"""MunichNLP – Feed Crawler Agent.
+"""White-label Feed Crawler Agent.
 
 Phase 1 of the pipeline.  Asynchronously scrapes RSS feeds, runs Tavily
 web-search expansions for context grounding, and yields validated
@@ -456,7 +456,7 @@ async def slm_classify_relevance(
 # ---------------------------------------------------------------------------
 
 
-async def crawl_all_feeds(brand_id: str = "munichnlp") -> List[SourceArticle]:
+async def crawl_all_feeds(brand_id: str = "default") -> List[SourceArticle]:
     """Crawl all configured feeds asynchronously and filter out low relevance items."""
     
     # Load brand specific feeds
@@ -479,7 +479,7 @@ async def crawl_all_feeds(brand_id: str = "munichnlp") -> List[SourceArticle]:
     recent_titles_and_tags = " ".join([d.theme_title + " " + " ".join(d.theme_tags) for d in recent_drafts[:20]]).lower()
 
     async with httpx.AsyncClient(
-        headers={"User-Agent": "MunichNLP-Agent/0.1"},
+        headers={"User-Agent": "AI-Curator-Agent/1.0"},
         follow_redirects=True,
     ) as client:
         for feed_cfg in feeds:
