@@ -1,0 +1,19 @@
+# Pioneer Adaptive Inference
+
+- Use Pioneer as a custom **model provider in coding agents** like Hermes Agent, Codex, OpenClaw, Claude Code, and Cursor.
+- Plug in our new **Pioneer model router** into your coding agents to automatically get coding tasks routed to the cheapest model that can do the best job. Click on the `Router` tab in Pioneer for more.
+
+## 🧰 Why build with Pioneer?
+
+All participants get free access to the Pro plan, which allows you to ***download your own model weights*** during the hackathon. Fine-tune as many models as you want and walk out owning them.
+
+## 🛠️ What to build with Pioneer
+
+### Available models for fine-tuning
+
+- fastino/gliner2-base-v1
+- fastino/gliner2-large-v1
+- fastino/gliner2-multi-v1
+
+To use Pioneer in OpenCode:
+PIONEER_API_KEY="pio_sk_***" OPENCODE_CONFIG_CONTENT='{"provider":{"pioneer":{"npm":"@ai-sdk/openai-compatible","name":"Pioneer","options":{"baseURL":"https://api.pioneer.ai/v1","apiKey":"{env:PIONEER_API_KEY}"}}}}' opencode
