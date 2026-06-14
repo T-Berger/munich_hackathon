@@ -20,6 +20,26 @@
         "url": "https://reddit.com/r/LocalLLaMA/.rss",
         "origin": "Reddit",
         "label": "r/LocalLLaMA"
+      },
+      {
+        "url": "https://huggingface.co/blog/feed.xml",
+        "origin": "Hugging Face",
+        "label": "Hugging Face Blog"
+      },
+      {
+        "url": "https://www.marktechpost.com/feed/",
+        "origin": "MarkTechPost",
+        "label": "MarkTechPost AI News"
+      },
+      {
+        "url": "https://simonwillison.net/atom/",
+        "origin": "Simon Willison",
+        "label": "Simon Willison Weblog"
+      },
+      {
+        "url": "https://en.munich-startup.de/feed",
+        "origin": "Munich Startup",
+        "label": "Munich Startup Ecosystem"
       }
     ],
     "env_overrides": {

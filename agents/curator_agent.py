@@ -219,7 +219,7 @@ async def generate_curated_draft(
     system_instruction = SYSTEM_INSTRUCTION
     try:
         if os.path.exists("config/brands.json"):
-            with open("config/brands.json", "r") as f:
+            with open("config/brands.json", "r", encoding="utf-8") as f:
                 brands = json.load(f)
                 if brand_id in brands:
                     brand_name = brands[brand_id].get("name", brand_name)

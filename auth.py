@@ -36,8 +36,8 @@ class FastAPIStore(AbstractDataStore):
         except Exception:
             return None
 
-    async def delete(self, identifier, **kwargs):
-        options = kwargs.get("options", {})
+    async def delete(self, identifier, options=None, **kwargs):
+        options = options or kwargs.get("options", {})
         response = options.get("response")
         if response:
             response.delete_cookie(self.cookie_name)

@@ -141,8 +141,8 @@ async def publish_to_linkedin(
     urn = org_urn or get_brand_env(draft.brand_id, "LINKEDIN_ORG_URN", LINKEDIN_ORG_URN)
 
     if not token:
-        logger.warning("LINKEDIN_ACCESS_TOKEN not set – skipping LinkedIn publish.")
-        return {"success": False, "error": "Access token not configured"}
+        logger.warning("LINKEDIN_ACCESS_TOKEN not set – skipping LinkedIn REST API, trying Playwright fallback.")
+        return await fallback_playwright_publish_linkedin(draft)
 
     # Build LinkedIn UGC post payload
     linkedin_text = draft.linkedin_copy
@@ -196,11 +196,81 @@ async def publish_to_linkedin(
             return {"success": True, "linkedin_id": resp.json().get("id")}
     except httpx.HTTPStatusError as exc:
         err_text = exc.response.text
-        logger.error("LinkedIn publish failed with status %s: %s", exc.response.status_code, err_text)
-        return {"success": False, "error": f"HTTP {exc.response.status_code}: {err_text}"}
+        logger.error("LinkedIn publish failed with status %s: %s. Trying Playwright fallback.", exc.response.status_code, err_text)
+        return await fallback_playwright_publish_linkedin(draft)
     except httpx.RequestError as exc:
-        logger.error("LinkedIn request failed: %s", exc)
-        return {"success": False, "error": str(exc)}
+        logger.error("LinkedIn request failed: %s. Trying Playwright fallback.", exc)
+        return await fallback_playwright_publish_linkedin(draft)
+
+async def fallback_playwright_publish_linkedin(draft: PostDraft) -> Dict[str, Any]:
+    """Fallback publisher that uses Playwright to post to LinkedIn."""
+    from playwright.async_api import async_playwright
+    import os
+    
+    state_file = "linkedin_state.json"
+    
+    # LinkedIn post text
+    linkedin_text = draft.linkedin_copy
+    if draft.flashcard_question and draft.flashcard_answer:
+        linkedin_text += f"\n\n🧠 **AI Flashcard**\n**Q:** {draft.flashcard_question}\n\n👇 Click 'See more' for the answer!\n.\n.\n.\n.\n.\n**A:** {draft.flashcard_answer}"
+    
+    try:
+        async with async_playwright() as p:
+            # If state exists, we can run headless. If not, run non-headless so user can login.
+            headless = os.path.exists(state_file)
+            browser = await p.chromium.launch(headless=headless)
+            
+            context = await browser.new_context(
+                storage_state=state_file if headless else None
+            )
+            page = await context.new_page()
+            
+            await page.goto("https://www.linkedin.com/feed/")
+            
+            # Check if we are logged in (look for the global nav or share box)
+            is_logged_in = False
+            try:
+                await page.wait_for_selector(".share-box-feed-entry__trigger", timeout=5000)
+                is_logged_in = True
+            except:
+                pass
+
+            if not is_logged_in:
+                if headless:
+                    logger.error("Playwright headless login failed. Session might be expired.")
+                    await browser.close()
+                    return {"success": False, "error": "LinkedIn session expired. Delete linkedin_state.json and run again."}
+                else:
+                    logger.info("Please log in to LinkedIn in the visible browser window.")
+                    # Wait for user to login and land on feed (share box becomes visible)
+                    await page.wait_for_selector(".share-box-feed-entry__trigger", timeout=120000)
+                    # Save state for next time
+                    await context.storage_state(path=state_file)
+                    logger.info("LinkedIn session saved to %s", state_file)
+            
+            # Click "Start a post" (the trigger box)
+            await page.click(".share-box-feed-entry__trigger")
+            
+            # Wait for the editor to appear
+            await page.wait_for_selector("div.ql-editor[role='textbox']")
+            
+            # Fill the post content
+            await page.fill("div.ql-editor[role='textbox']", linkedin_text)
+            
+            # Optional: Add image (omitted for simplicity, but could be added by uploading a local file)
+            
+            # Post
+            await page.click("button.share-actions__primary-action")
+            
+            # Wait for post to process
+            await page.wait_for_timeout(3000)
+            
+            await browser.close()
+            logger.info("Playwright fallback LinkedIn publish succeeded for draft %s", draft.draft_id)
+            return {"success": True, "fallback_used": True}
+    except Exception as e:
+        logger.error("Playwright fallback failed: %s", e)
+        return {"success": False, "error": f"Playwright error: {str(e)}"}
 
 
 # ---------------------------------------------------------------------------
