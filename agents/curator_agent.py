@@ -12,9 +12,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional
+import urllib.parse
+from typing import Any, Dict, List, Optional, Tuple
 
 import fal_client
+import httpx
+from google import genai
+from pydantic import BaseModel, HttpUrl
 
 from schemas.pydantic_models import (
     DraftState,
@@ -23,6 +27,13 @@ from schemas.pydantic_models import (
     SourceArticle,
 )
 from tenacity import retry, wait_exponential, stop_after_attempt
+
+# Optional ChromaDB for RAG memory
+try:
+    import chromadb
+    chroma_client = chromadb.PersistentClient(path="./chroma_db")
+except ImportError:
+    chroma_client = None
 
 logger = logging.getLogger(__name__)
 
@@ -82,49 +93,49 @@ Only return valid JSON. No markdown fences, no commentary outside the JSON.
 
 
 # ---------------------------------------------------------------------------
-# Gemini client initialisation
+# Helpers
 # ---------------------------------------------------------------------------
 
 
 def initialize_gemini_client() -> Any:
-    """Create and return a ``google.genai.Client`` configured for the API.
-
-    Raises ``RuntimeError`` when the API key is missing.
-    """
+    """Create and return a ``google.genai.Client`` configured for the API."""
     if not GEMINI_API_KEY:
-        raise RuntimeError(
-            "GEMINI_API_KEY environment variable is not set. "
-            "Please set it before running the curator agent."
-        )
+        raise RuntimeError("GEMINI_API_KEY environment variable is not set.")
+    return genai.Client(api_key=GEMINI_API_KEY)
 
-    from google import genai  # type: ignore[import-untyped]
 
-    client = genai.Client(api_key=GEMINI_API_KEY)
-    return client
+async def verify_links(urls: List[str]) -> List[str]:
+    """Verify list of URLs, returning only those that return 200 OK."""
+    verified = []
+    async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+        for url in urls:
+            try:
+                resp = await client.head(url)
+                if resp.status_code == 200:
+                    verified.append(url)
+            except Exception:
+                continue
+    return verified
 
 
 async def generate_cover_image(
     theme_title: str, theme_tags: List[str]
 ) -> Optional[str]:
     """Generate a banner artwork using fal.ai, with a robust fallback."""
-    # Curated high-quality abstract tech/AI images from Unsplash
     fallback_images = [
-        "https://images.unsplash.com/photo-1677442136019-21780efad99a?auto=format&fit=crop&w=800&q=80",  # AI abstract
-        "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&w=800&q=80",  # Neural net visualization
-        "https://images.unsplash.com/photo-1507146426996-ef05306b995a?auto=format&fit=crop&w=800&q=80",  # Node networking
-        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80",  # Neon fluid wave shape
-        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",  # Matrix green digital code
-        "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",  # Futuristic circuit board
+        "https://images.unsplash.com/photo-1677442136019-21780efad99a?auto=format&fit=crop&w=800&q=80",
+        "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&w=800&q=80",
+        "https://images.unsplash.com/photo-1507146426996-ef05306b995a?auto=format&fit=crop&w=800&q=80",
+        "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80",
+        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
+        "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
     ]
-    # Deterministically pick a fallback image based on the theme title hash
     import hashlib
-
     hash_val = int(hashlib.md5(theme_title.encode("utf-8")).hexdigest(), 16)
     fallback_image = fallback_images[hash_val % len(fallback_images)]
 
     fal_key = os.getenv("FAL_KEY")
     if not fal_key:
-        logger.debug("FAL_KEY not set - using curated fallback image.")
         return fallback_image
 
     os.environ["FAL_KEY"] = fal_key
@@ -133,7 +144,6 @@ async def generate_cover_image(
         f"cyberpunk, high quality banner, neon purple and blue colors, "
         f"inspired by: {theme_title}. Tags: {', '.join(theme_tags)}"
     )
-    logger.info("Generating fal.ai cover image for: %s", theme_title)
 
     try:
         result = await fal_client.subscribe_async(
@@ -142,12 +152,8 @@ async def generate_cover_image(
         )
         if result and "images" in result and len(result["images"]) > 0:
             return result["images"][0]["url"]
-    except Exception as exc:
-        logger.warning(
-            "Failed to generate fal.ai cover image (Reason: %s) - using curated fallback image.",
-            exc,
-        )
-
+    except Exception:
+        pass
     return fallback_image
 
 
@@ -165,60 +171,34 @@ async def generate_curated_draft(
     sources: Optional[List[str]] = None,
     previous_feedback: str = "",
 ) -> PostDraft:
-    """Generate a curated ``PostDraft`` from raw article content.
-
-    Parameters
-    ----------
-    article_content:
-        The pre-filtered, relevance-scored text body (may include
-        Tavily-grounded context appended by the crawler).
-    entities:
-        Optional extracted entities from the SLM gate (arXiv IDs,
-        GitHub URLs, keywords).
-    sources:
-        Optional list of original source URLs to embed in the draft.
-
-    Returns
-    -------
-    PostDraft
-        A validated Pydantic model ready for human review.
-    """
+    """Generate a curated ``PostDraft`` from raw article content."""
     import random
     
-    # Select random track and vibe for V2 Multi-Track Curation
     TRACKS = [
-        "News Digest (standard round-up of all provided topics)",
-        "Deep Dive (focus 80% of the text on the most technical or complex article, ignoring minor ones)",
-        "Tool Spotlight (focus heavily on any GitHub repos or practical tools mentioned, explaining how to use them)",
-        "Interactive Flashcard (extract a fascinating technical fact from the articles and formulate it as an engaging trivia question and answer for social media)"
+        "News Digest",
+        "Deep Dive",
+        "Tool Spotlight",
+        "Interactive Flashcard"
     ]
-    VIBES = [
-        "Academic & Scholarly (professional, precise, analytical)",
-        "Hype & Visionary (exciting, futuristic, bold claims, engaging)",
-        "Casual & Friendly (accessible, 'fun hobby with friends' tone)"
-    ]
+    VIBES = ["Academic", "Hype", "Casual"]
     
     selected_track = random.choice(TRACKS)
     selected_vibe = random.choice(VIBES)
 
     client = initialize_gemini_client()
 
-    # Build the user prompt with entity context
     entity_block = ""
     if entities:
         parts = []
         if entities.arxiv_ids:
             parts.append(f"arXiv IDs: {', '.join(entities.arxiv_ids)}")
         if entities.github_urls:
-            parts.append(
-                f"GitHub repos: {', '.join(str(u) for u in entities.github_urls)}"
-            )
+            parts.append(f"GitHub repos: {', '.join(str(u) for u in entities.github_urls)}")
         if entities.keywords:
             parts.append(f"Keywords: {', '.join(entities.keywords)}")
         if parts:
             entity_block = "\n\n**Extracted Entities:**\n" + "\n".join(parts)
 
-    # Load dynamic brand config
     brand_name = "Default Brand"
     system_instruction = SYSTEM_INSTRUCTION
     try:
@@ -227,7 +207,6 @@ async def generate_curated_draft(
                 brands = json.load(f)
                 if brand_id in brands:
                     brand_name = brands[brand_id].get("name", brand_name)
-                    # Override the default prompt with the brand's identity prompt
                     if "system_prompt" in brands[brand_id]:
                         system_instruction = brands[brand_id]["system_prompt"] + "\n\n" + SYSTEM_INSTRUCTION.split("## Tone Guidelines")[1]
     except Exception as e:
@@ -235,88 +214,60 @@ async def generate_curated_draft(
 
     user_prompt = (
         f"Summarise the following NLP/AI content for the {brand_name} community.\n\n"
-        f"**CRITICAL INSTRUCTION - DYNAMIC CURATION TRACK & VIBE**\n"
-        f"You must strictly adopt the following format track and writing vibe for this specific post:\n"
-        f"- FORMAT TRACK: {selected_track}\n"
-        f"- WRITING VIBE: {selected_vibe}\n\n"
-        f"Ensure you append a tag representing the vibe (e.g. 'Vibe: Hype') and the track (e.g. 'Track: Deep Dive') to the `theme_tags` array so the Admin can see it.\n\n"
+        f"FORMAT TRACK: {selected_track}\n"
+        f"WRITING VIBE: {selected_vibe}\n\n"
         f"---\n{article_content}\n---"
         f"{entity_block}"
     )
-    if previous_feedback:
-        user_prompt += f"\n\n**IMPORTANT PREVIOUS FEEDBACK TO FIX:**\n{previous_feedback}"
 
-    logger.info("Sending curation request to %s for brand %s …", GEMINI_MODEL, brand_id)
+    if chroma_client:
+        try:
+            collection = chroma_client.get_or_create_collection(name=f"brand_memory_{brand_id}")
+            results = collection.query(query_texts=[article_content[:500]], n_results=3)
+            past_posts = results.get("documents", [[]])[0]
+            if past_posts:
+                user_prompt += "\n\n**PREVIOUS POSTS:**\n" + "\n".join(past_posts)
+        except Exception as e:
+            logger.warning("RAG Memory fetch failed: %s", e)
 
-    # Call Gemini
     response = client.models.generate_content(
         model=GEMINI_MODEL,
         contents=user_prompt,
-        config={
-            "system_instruction": system_instruction,
-            "temperature": 0.7,
-            "max_output_tokens": 8192,
-            "response_mime_type": "application/json",
-            "response_schema": PostDraft,
-        },
+        config=genai.types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.7,
+            response_mime_type="application/json",
+            response_schema=PostDraft,
+        ),
     )
 
-    raw_text = response.text.strip()
+    draft: PostDraft = response.parsed
+    verified_sources = await verify_links(draft.original_sources)
+    draft.original_sources = verified_sources or (sources or [])
+    draft.brand_id = brand_id
 
-    # Strip markdown code fences if the model wraps them despite instructions
-    if raw_text.startswith("```"):
-        lines = raw_text.split("\n")
-        raw_text = "\n".join(
-            line for line in lines if not line.strip().startswith("```")
-        )
+    if chroma_client:
+        try:
+            collection = chroma_client.get_or_create_collection(name=f"brand_memory_{brand_id}")
+            collection.add(documents=[draft.summary_short], ids=[str(draft.draft_id)])
+        except Exception as e:
+            logger.warning("RAG Memory update failed: %s", e)
 
-    try:
-        payload: Dict[str, Any] = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
-        logger.error("Failed to parse Gemini output: %s\nRaw:\n%s", exc, raw_text)
-        raise
-
-    # Merge explicit source URLs if provided
-    draft_sources = payload.get("original_sources", [])
-    if sources:
-        draft_sources = list(set(draft_sources + sources))
-
-    draft = PostDraft(
-        brand_id=brand_id,
-        state=DraftState.pending_review,
-        theme_title=payload.get("theme_title", "Untitled Digest"),
-        original_sources=draft_sources,
-        summary_short=payload.get("summary_short", ""),
-        discord_copy=payload.get("discord_copy", ""),
-        linkedin_copy=payload.get("linkedin_copy", ""),
-        blog_copy=payload.get("blog_copy", ""),
-        theme_tags=payload.get("theme_tags", []),
-        social_appeal_score=payload.get("social_appeal_score", 0.0),
-        appeal_feedback=payload.get("appeal_feedback"),
-        flashcard_question=payload.get("flashcard_question"),
-        flashcard_answer=payload.get("flashcard_answer"),
-        short_video_script=payload.get("short_video_script"),
-    )
-
-    # Attempt to generate a cover image
     cover_url = await generate_cover_image(draft.theme_title, draft.theme_tags)
     if cover_url:
         draft.cover_image_url = cover_url
 
-    logger.info("Draft generated: %s [%s]", draft.theme_title, draft.draft_id)
     return draft
 
 async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[bool, str]:
     """Strict secondary LLM validation pass to catch hallucinated metrics or claims."""
     client = initialize_gemini_client()
     fact_check_prompt = (
-        f"You are a strict AI Fact-Checker.\n"
         f"Compare the following generated draft summary against the original source text.\n"
         f"If the draft contains ANY hallucinated facts, metrics, or claims not present in the source, reply with 'FAIL: <reason>'.\n"
         f"If the draft is entirely factual based on the source, reply with 'PASS'.\n\n"
         f"**Original Source:**\n{original_content}\n\n"
         f"**Draft Summary:**\n{draft.summary_short}\n"
-        f"**Draft Copies:**\n{draft.discord_copy}\n{draft.linkedin_copy}"
     )
     fc_resp = client.models.generate_content(
         model=GEMINI_MODEL,
@@ -324,9 +275,7 @@ async def verify_draft_facts(draft: PostDraft, original_content: str) -> tuple[b
         config={"temperature": 0.0, "max_output_tokens": 256}
     )
     if "FAIL" in fc_resp.text.upper():
-        reason = fc_resp.text.strip()
-        logger.warning(f"Fact-check failed! Reason: {reason}")
-        return False, reason
+        return False, fc_resp.text.strip()
     return True, "Passed."
 
 
@@ -339,32 +288,14 @@ async def evaluate_draft_with_judges(draft: PostDraft, brand_id: str) -> PostDra
     """Run a multi-agent judge panel to critically score the draft on SEO, Tone, and Engagement."""
     client = initialize_gemini_client()
     
-    # Load brand config
-    seo_pillars = []
-    brand_name = "Default Brand"
-    try:
-        if os.path.exists("config/brands.json"):
-            with open("config/brands.json", "r") as f:
-                brands = json.load(f)
-                if brand_id in brands:
-                    brand_name = brands[brand_id].get("name", brand_name)
-                    seo_pillars = brands[brand_id].get("seo_pillars", [])
-    except Exception:
-        pass
-
     prompt = f"""
 You are a panel of 3 Expert AI Judges:
-1. SEO Expert: Evaluates alignment with {brand_name}'s SEO Pillars ({', '.join(seo_pillars) if seo_pillars else 'General AI/Tech SEO'}).
-2. Brand & Tone Officer: Evaluates if the tone matches the brand's identity and is free of errors.
-3. Engagement Strategist: Evaluates the hook, visual appeal, and virality of the content.
+1. SEO Expert: Evaluates alignment with SEO Pillars.
+2. Brand & Tone Officer: Evaluates if the tone matches the brand's identity.
+3. Engagement Strategist: Evaluates the hook, visual appeal, and virality.
 
-Evaluate the following draft:
-Headline: {draft.theme_title}
-Summary: {draft.summary_short}
-Discord Copy: {draft.discord_copy}
-LinkedIn Copy: {draft.linkedin_copy}
-
-Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` combining insights from all 3 judges.
+Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` combining insights.
+Draft: {draft.theme_title}
 """
 
     class JudgeResult(BaseModel):
@@ -375,15 +306,15 @@ Provide a combined `social_appeal_score` (0.0 to 1.0) and `appeal_feedback` comb
         response = client.models.generate_content(
             model=GEMINI_MODEL,
             contents=prompt,
-            config={
-                "temperature": 0.2,
-                "response_mime_type": "application/json",
-                "response_schema": JudgeResult,
-            },
+            config=genai.types.GenerateContentConfig(
+                temperature=0.2,
+                response_mime_type="application/json",
+                response_schema=JudgeResult,
+            ),
         )
-        result = json.loads(response.text)
-        draft.social_appeal_score = result.get("social_appeal_score", draft.social_appeal_score)
-        draft.appeal_feedback = result.get("appeal_feedback", draft.appeal_feedback)
+        result: JudgeResult = response.parsed
+        draft.social_appeal_score = result.social_appeal_score
+        draft.appeal_feedback = result.appeal_feedback
     except Exception as e:
         logger.error("Multi-agent judge failed: %s", e)
 

@@ -86,10 +86,16 @@ class PostDraft(BaseModel):
     original_sources: List[HttpUrl] = Field(default_factory=list)
     summary_short: str = Field(..., description="Abstract of the aggregated articles")
     discord_copy: str = Field(
-        ..., description="Formatted copy with Discord markdown tags"
+        ..., description="Formatted copy with Discord markdown tags (Variant A)"
+    )
+    discord_copy_b: Optional[str] = Field(
+        default=None, description="Formatted copy with Discord markdown tags (Variant B)"
     )
     linkedin_copy: str = Field(
-        ..., description="Polished, casual-professional LinkedIn copy"
+        ..., description="Polished, casual-professional LinkedIn copy (Variant A)"
+    )
+    linkedin_copy_b: Optional[str] = Field(
+        default=None, description="Polished, casual-professional LinkedIn copy (Variant B)"
     )
     blog_copy: Optional[str] = Field(
         default=None, description="Longer, structured blog post or article copy"
